@@ -64,7 +64,7 @@
       "type": "stdio"
     },
     "markitdown": {
-      "args": ["markitdown-mcp"],
+      "args": ["--python", "3.12", "markitdown-mcp"],
       "command": "uvx",
       "type": "stdio"
     },
