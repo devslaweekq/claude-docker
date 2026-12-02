@@ -63,6 +63,11 @@
       },
       "type": "stdio"
     },
+    "markitdown": {
+      "args": ["markitdown-mcp"],
+      "command": "uvx",
+      "type": "stdio"
+    },
     "outline": {
       "headers": {
         "Authorization": "Bearer ${OUTLINE_API_TOKEN:-}"

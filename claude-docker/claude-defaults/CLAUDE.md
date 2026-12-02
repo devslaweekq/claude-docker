@@ -54,3 +54,8 @@ a file or a request to an outside service. Listing that one exists is fine. To l
 
 Exception: a project's own CLAUDE.md / rules files may explicitly open specific non-secret env files (e.g. `.env.ci`, `.env.development`,
 `.env.test`). Follow that for exactly the files named and no others; every other `.env*` file stays closed.
+
+## Documents: read via markitdown
+
+To read a PDF, DOCX, XLSX, PPTX, HTML or similar non-plain-text file, use the `markitdown` MCP tool
+`convert_to_markdown` with a `file:///absolute/path` (or `https://`) URI instead of ad-hoc parsing scripts.

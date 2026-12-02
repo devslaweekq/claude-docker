@@ -64,6 +64,28 @@ if [ -f "$HOME/.claude.json" ] && [ -f "$DEF/mcp.json" ]; then
   unset _pw_tmp
 fi
 
+# Default-on MCP servers: connected automatically (also for existing installs after an update), once per
+# server — the name is recorded in $MCP_DEFAULT_ON_FILE, so switching one off in the MCP menu sticks.
+MCP_DEFAULT_ON_FILE="$HOME/.claude-docker-mcp-default-on"
+MCP_DEFAULT_ON=(playwright markitdown)
+if [ -f "$DEF/mcp.json" ]; then
+  for _s in "${MCP_DEFAULT_ON[@]}"; do
+    grep -qxF "$_s" "$MCP_DEFAULT_ON_FILE" 2>/dev/null && continue
+    [ -f "$HOME/.claude.json" ] || echo '{}' > "$HOME/.claude.json"
+    _mcp_tmp="$(mktemp)"
+    if jq --slurpfile d "$DEF/mcp.json" --arg s "$_s" \
+         'if (.mcpServers // {} | has($s)) or ($d[0].mcpServers | has($s) | not) then .
+          else .mcpServers = ((.mcpServers // {}) + {($s): $d[0].mcpServers[$s]}) end' \
+         "$HOME/.claude.json" > "$_mcp_tmp" 2>/dev/null && [ -s "$_mcp_tmp" ]; then
+      mv "$_mcp_tmp" "$HOME/.claude.json"
+      echo "$_s" >> "$MCP_DEFAULT_ON_FILE"
+    else
+      rm -f "$_mcp_tmp"
+    fi
+  done
+  unset _s _mcp_tmp
+fi
+
 # user-level CLAUDE.md (standing rules across all projects) — seed once, never overwrite user edits
 if [ ! -f "$HOME/.claude/CLAUDE.md" ] && [ -f "$DEF/CLAUDE.md" ]; then
   cp "$DEF/CLAUDE.md" "$HOME/.claude/CLAUDE.md"
