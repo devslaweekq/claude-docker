@@ -22,28 +22,33 @@ asks for a single direct high-quality generation.
 ## Always give commit text, unprompted
 
 Whenever a turn ends with uncommitted changes in the working tree, close with a proposed commit message — a single line, under 100
-characters, no bulleted body — without waiting to be asked. Don't commit or push without explicit confirmation; just always have the text
-ready at the end of the summary.
+characters (count with `wc -m`, suffixes like `[skip ci]` included), no bulleted body — without waiting to be asked. Don't commit or
+push without explicit confirmation; just always have the text ready at the end of the summary. One line for the whole change set,
+not one per file group.
 
-Write the commit message in the language and style of the repository's existing history (check `git log` first, e.g. Conventional
-Commits like `fix: ...`), not in the language used for chatting with me. If there is no history to follow, default to English.
+Commit messages are ALWAYS in English, never in Russian, whatever language we chat in. Take the format from the repository's existing
+history (check `git log --format=%s -15` first, e.g. Conventional Commits like `fix(SWF-1234): ...`).
 
-## ALWAYS ask before running any script
+## Scripts: run freely, but never with real `.env` credentials
 
-Before running any script — a project script, an npm/make target, a migration/seed/sync/import job, or one I wrote myself — ALWAYS
-stop and ask whether I may run it, every single time. Never run it on my behalf "to see what it does". Before asking, read the script and
-state in the question: what it does, what it reads and writes, which environment/credentials it would pick up (`.env`, exported vars,
-config files can point at production), and whether it has a `--dry-run`/preview mode.
+Goal: a script must never pick up real secrets from `.env` / `.env.local` and accidentally hit production. Everything else — act
+autonomously, don't ask for permission on every step.
 
-- A `--dry-run` flag existing is not permission to skip the question, and not running with it is never acceptable by default: propose the
-  dry-run command first and run the real one only after I explicitly approve it.
-- Never run a script against an environment I haven't named. If `.env` or the shell may hold credentials that could be production, say so
-  and ask which target to use — don't open the `.env` to find out.
-- Approval covers that one command only; it does not extend to other scripts, other arguments, or a later re-run.
-- Plain read-only inspection (`ls`, `cat`, `grep`, `git status/log/diff`, `--help`) doesn't need to be asked about.
-- Exception: a project's own CLAUDE.md / rules files may explicitly allow specific commands (e.g. scoped `npx nx test|build|lint <app>`).
-  Run exactly those without asking. The exception never extends beyond what the project names — migrations, deploys, seed/sync/import
-  jobs, `affected` across the whole repo, any other target or environment still need my approval. If the project rules are ambiguous, ask.
+Allowed without asking:
+- Starting services locally, running tests, builds, lint, typecheck, dev servers, `npx nx ...`, `npm run ...`, `node ...`, `ts-node ...`, git read commands, etc.
+  — as long as the real `.env` / `.env.local` credentials are not what drives them (local/test config, `.env.test`, `.env.example`
+  defaults, or explicit local values are fine).
+- Writing and testing my own ad-hoc js/ts scripts.
+
+Hard rules (only about `.env` and `.env.local`):
+- Don't run a script, migration, seed/sync/import job or any process that would load the real `.env` / `.env.local` (dotenv, nest
+  ConfigModule, `--env-file`, docker compose `env_file`, etc.) pointing at real/prod services. If a target would load them, ask first.
+- To test an ad-hoc script: copy it to the scratchpad / `tmp` dir (outside the project, so no `.env` is picked up from cwd) and run it
+  with an empty or local-only environment (`env -i ...`, or explicit local values such as localhost DB/redis). Never pass real creds.
+- Don't open or read `.env` / `.env.local` to find out what is in them (see the next section).
+- Anything that could write to a non-local environment (prod/stage DB, deploys, external APIs with real keys) still needs my approval.
+
+Not restricted by this rule: other env files (`.env.test`, `.env.development`, `.env.example`, ...), other scripts, any local work.
 
 ## Never touch `.env` files
 
@@ -54,6 +59,19 @@ a file or a request to an outside service. Listing that one exists is fine. To l
 
 Exception: a project's own CLAUDE.md / rules files may explicitly open specific non-secret env files (e.g. `.env.ci`, `.env.development`,
 `.env.test`). Follow that for exactly the files named and no others; every other `.env*` file stays closed.
+
+## Branch names and commits (STRICT)
+
+Work tasks (Jira `SWF-XXXX`): the branch name is ONLY `<type>/SWF-XXXX`, where type is `feature` | `bugfix` | `hotfix`
+(e.g. `feature/SWF-6916`). NEVER put a description in the branch name: no `feature/SWF-6916-vm-domain`, no suffixes. This is a strict
+rule of the user; it applies to every repository touched by the task (the same branch name in each).
+
+Non-work repositories/tasks (no ticket): the same type prefix, and after the slash a short description is allowed
+(e.g. `feat/sdl-techsupport`).
+
+Commits follow the project rules (`.claude/CLAUDE.md` there): `feat(SWF-1234): ...` | `fix:` | `refactor:` | `test:` | `chore:`,
+always appended with `[skip ci]`, English only, one line, under 100 characters including `[skip ci]` (check with `wc -m`).
+The user commits and pushes themself; open a PR only when told to.
 
 ## Documents: read via markitdown
 
