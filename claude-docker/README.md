@@ -11,7 +11,7 @@ Run [Claude Code](https://docs.anthropic.com/en/docs/claude-code) in an isolated
 ## Features
 
 - 🗂️ **Persistent sessions with resume** — an fzf menu over `/workspace` subdirectories, newest first, with a picker for scratch sessions and bash.
-- 🔌 **MCP servers pre-configured** — GitHub, Context7, Jira/Atlassian, Grafana, Sentry, Playwright, Kubernetes, and [ComfyUI](#comfyui--ai-image-generation) ready out of the box.
+- 🔌 **MCP servers pre-configured** — GitHub, Context7, Jira/Atlassian, Grafana, Outline, Sentry, Playwright, Kubernetes and [ComfyUI](#comfyui--ai-image-generation) ready out of the box.
 - 🎨 **Optional GPU image generation** — `--comfyui` starts a thin, self-installing ComfyUI container alongside the session; Claude generates images directly via MCP.
 - 📊 **Optional monitoring dashboard** — `--dashboard` starts a read-only browser view of your active sessions and their resource usage — see [`dashboard/README.md`](../dashboard/README.md).
 - 🌐 **Corporate proxy support** — `HTTP_PROXY`/`HTTPS_PROXY` and self-signed TLS CA passthrough, for locked-down networks.
@@ -87,6 +87,9 @@ First run pulls the image from Docker Hub automatically.
 | `./claude-docker/launcher --comfyui`      | Start ComfyUI (Docker, GPU) before the session, stop it on exit    |
 | `./claude-docker/launcher --headroom`     | Start Headroom proxy before the session, stop it on exit           |
 | `./claude-docker/launcher --dashboard`    | Start the monitoring dashboard before the session, stop it on exit |
+| `./claude-docker/launcher --gpu`          | Pass the NVIDIA GPU into the session container                     |
+| `./claude-docker/launcher --audio`        | Forward the host PulseAudio/PipeWire socket (system audio, mic)    |
+| `./claude-docker/launcher --media`        | Shorthand for `--gpu --audio`                                      |
 | `./claude-docker/launcher --install`      | Add a command to your PATH                                         |
 | `./claude-docker/launcher <claude args…>` | Passthrough — run `claude <args…>` in the container, then exit     |
 
@@ -273,10 +276,32 @@ A read-only monitoring dashboard lives in its own service — see [`dashboard/RE
 
 ## Authentication
 
-| Method                              | When to use                                          |
-| ----------------------------------- | ---------------------------------------------------- |
-| `CLAUDE_CODE_OAUTH_TOKEN` in `.env` | Recommended — works headless, skips the login wizard |
-| `/login` inside the container       | Personal Pro/Max account or first-time setup         |
+| Method                                                      | When to use                                                        |
+| ----------------------------------------------------------- | ------------------------------------------------------------------ |
+| `CLAUDE_CODE_OAUTH_TOKEN` in `.env`                         | Recommended — works headless, skips the login wizard               |
+| `/login` inside the container                               | Personal Pro/Max account or first-time setup                       |
+| `ANTHROPIC_BASE_URL` + `ANTHROPIC_API_KEY` / `…_AUTH_TOKEN` | Custom endpoint: any Anthropic-compatible API, not Anthropic's own |
+
+### Custom endpoint (URL + API key)
+
+To run Claude Code against a gateway or a third-party provider that speaks the Anthropic API, set these in `.env`
+instead of the OAuth token:
+
+```env
+ANTHROPIC_BASE_URL=https://api.example.com/anthropic
+ANTHROPIC_API_KEY=sk-...            # X-Api-Key header; or use ANTHROPIC_AUTH_TOKEN for "Authorization: Bearer"
+ANTHROPIC_MODEL=provider-model-name # optional; also ANTHROPIC_DEFAULT_{OPUS,SONNET,HAIKU}_MODEL
+```
+
+- Use **one** credential: `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN`. Claude Code prefers them over
+  `CLAUDE_CODE_OAUTH_TOKEN`, but comment the OAuth line out anyway so the setup is unambiguous.
+- Claude Code may ask once to confirm the API key on the first interactive start; the answer is stored in
+  `~/claude-docker/home`.
+- If you use `HTTP_PROXY`/`HTTPS_PROXY`, add the endpoint's host to `NO_PROXY` when it is internal.
+- `--headroom` sets `ANTHROPIC_BASE_URL` to the local Headroom proxy for that session and overrides the value from
+  `.env`, so don't combine it with a custom endpoint.
+- The endpoint must implement the Anthropic Messages API (including tool use); model quality and feature support
+  (thinking, images, prompt caching) depend on the provider.
 
 **Corporate token:** get it from your admin and put it in `CLAUDE_CODE_OAUTH_TOKEN`. You don't need access to the corporate Claude.ai web interface.
 
@@ -306,12 +331,17 @@ Claude Code, `git`, `gh` (GitHub CLI), `fzf`, `bun`, DB clients (`psql`, `mysql`
 | claude-mem | Session memory search — `search`, `timeline`, `get_observations` at localhost:37777 |
 | headroom   | Local Headroom proxy at localhost:8787 (`--headroom` flag)                          |
 | github     | GitHub (requires `GH_TOKEN`)                                                        |
-| playwright | Browser automation                                                                  |
+| playwright | Browser automation — runs on the host (launcher starts it), needs `node` + Chrome   |
 | context7   | Library docs (requires `CONTEXT7_API_KEY`)                                          |
 | figma      | Figma designs                                                                       |
 | atlassian  | Jira (requires `JIRA_*` vars)                                                       |
+| grafana    | Loki, Prometheus, dashboards; write tools disabled (requires `GRAFANA_*` vars)      |
+| outline    | Outline knowledge base (requires `OUTLINE_*` vars)                                  |
 | kubernetes | Kubernetes cluster (read-only)                                                      |
+| markitdown | Converts PDF, DOCX, XLSX, PPTX, HTML etc. to Markdown (`uvx markitdown-mcp`)        |
 | sentry     | Sentry error tracking                                                               |
+
+The startup menu entry "⚙ Configure MCP servers" lists every server above with its current state (● connected, ○ off). Mark the ones to switch (Tab, or Enter on the highlighted row) and press Enter: connected servers are removed from `~/.claude.json`, the others are added. Servers you added yourself (not in the list above) are never touched.
 
 Plugins pre-installed: [superpowers](https://github.com/anthropics/claude-code-superpowers), [claude-mem](https://github.com/thedotmack/claude-mem).
 
@@ -323,11 +353,16 @@ Plugins pre-installed: [superpowers](https://github.com/anthropics/claude-code-s
 | ----------------------------------------------- | --------------- | ----------------------------------------------------------------- |
 | `PROJECT_DIRS`                                  | Clone path only | Comma-separated host folders; each mounted as `/workspace/<name>` |
 | `CLAUDE_CODE_OAUTH_TOKEN`                       | Recommended     | OAuth token (`sk-ant-oat01-…`)                                    |
+| `ANTHROPIC_BASE_URL`                            | No              | Custom Anthropic-compatible endpoint (instead of the OAuth token) |
+| `ANTHROPIC_API_KEY` / `ANTHROPIC_AUTH_TOKEN`    | With base URL   | Credential for the custom endpoint (`X-Api-Key` / Bearer)         |
+| `ANTHROPIC_MODEL`, `ANTHROPIC_DEFAULT_*_MODEL`  | No              | Model names the custom endpoint understands                       |
 | `HTTP_PROXY` / `HTTPS_PROXY`                    | No              | Outbound proxy for Anthropic API                                  |
 | `NO_PROXY` / `no_proxy`                         | No              | Hosts that bypass the proxy                                       |
 | `GH_TOKEN`                                      | No              | GitHub CLI + GitHub MCP                                           |
 | `CONTEXT7_API_KEY`                              | No              | Context7 MCP                                                      |
 | `JIRA_URL` / `JIRA_USERNAME` / `JIRA_API_TOKEN` | No              | Jira MCP                                                          |
+| `GRAFANA_URL` / `GRAFANA_SERVICE_ACCOUNT_TOKEN` | No              | Grafana MCP                                                       |
+| `OUTLINE_URL` / `OUTLINE_API_TOKEN`             | No              | Outline MCP                                                       |
 
 See [`.env.example`](../.env.example) for the full template.
 
@@ -351,12 +386,12 @@ TLS certificates are picked up at container start — no image rebuild needed.
 
 ## Troubleshooting
 
-| Problem                                    | Fix                                                                                    |
-| ------------------------------------------ | -------------------------------------------------------------------------------------- |
-| `401` from Claude                          | Check `CLAUDE_CODE_OAUTH_TOKEN` or run `/login` inside the container                   |
-| First-run login screen even with token set | Make sure the token is in `--env-file` or use method A (`./claude-docker/launcher`)    |
-| `Settings Error` / invalid `settings.json` | Delete `~/claude-docker/home/.claude/settings.json` and restart — it will be recreated |
-| `cannot connect to Docker daemon`          | Start Docker Desktop / enable WSL integration                                          |
+| Problem                                    | Fix                                                                                                                                          |
+| ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `401` from Claude                          | Check `CLAUDE_CODE_OAUTH_TOKEN` (or `ANTHROPIC_BASE_URL` + `ANTHROPIC_API_KEY`/`ANTHROPIC_AUTH_TOKEN`), or run `/login` inside the container |
+| First-run login screen even with token set | Make sure the token is in `--env-file` or use method A (`./claude-docker/launcher`)                                                          |
+| `Settings Error` / invalid `settings.json` | Delete `~/claude-docker/home/.claude/settings.json` and restart — it will be recreated                                                       |
+| `cannot connect to Docker daemon`          | Start Docker Desktop / enable WSL integration                                                                                                |
 
 ---
 

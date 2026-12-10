@@ -8,6 +8,7 @@
 #   launcher --comfyui  — start ComfyUI Docker service before session, stop it on exit
 #   launcher --headroom — start Headroom proxy before session, route claude through it, stop it on exit
 #   launcher --dashboard — start the monitoring dashboard before session, stop it on exit
+#   launcher --no-playwright — don't start the host-side Playwright MCP server (needs node + Chrome on the host)
 #   launcher --install [--force] — add launcher to PATH (auto claude, or pick name if claude exists); --force re-runs install
 #   launcher <args…>    — passthrough: run `claude <args…>` in the container, then exit
 #                         (e.g. `claude auth status`, `claude login`, `claude setup-token`)
@@ -41,7 +42,7 @@ LAUNCHER="$SELF"
 [ -x "$INSTALL_DIR/launcher" ] && LAUNCHER="$INSTALL_DIR/launcher"
 
 # Keep in sync with version in package.json
-LAUNCHER_VERSION="1.5.3"
+LAUNCHER_VERSION="1.7.0"
 
 if [ "${1:-}" = "-v" ] || [ "${1:-}" = "--version" ]; then
   echo "claude-docker $LAUNCHER_VERSION"
@@ -156,6 +157,9 @@ force_build=0
 start_comfyui=0
 start_headroom=0
 start_dashboard=0
+start_playwright=1
+want_gpu=0                                    # --gpu: pass the NVIDIA GPU into the session container
+want_audio=0                                  # --audio: forward the host PulseAudio/PipeWire socket
 passthrough_args=()                           # claude args forwarded into the container (claude auth status, login, …)
 
 for a in "$@"; do
@@ -165,6 +169,10 @@ for a in "$@"; do
     --comfyui)   start_comfyui=1 ;;
     --headroom)  start_headroom=1 ;;
     --dashboard) start_dashboard=1 ;;
+    --no-playwright) start_playwright=0 ;;
+    --gpu)       want_gpu=1 ;;
+    --audio)     want_audio=1 ;;
+    --media)     want_gpu=1; want_audio=1 ;;   # shorthand for --gpu --audio
     *)           passthrough_args+=("$a") ;;
   esac
 done
@@ -236,6 +244,32 @@ elif [ -n "${DISPLAY:-}" ] && [ -d /tmp/.X11-unix ]; then
 fi
 unset _xdg _wl_sock
 
+# --gpu: run the session from the `claude-gpu` compose service (same as `claude` + NVIDIA device reservation).
+# Needs the NVIDIA driver and NVIDIA Container Toolkit on the host; only warn if the runtime isn't registered.
+claude_service=claude
+if [ "$want_gpu" -eq 1 ]; then
+  claude_service=claude-gpu
+  if ! docker info --format '{{json .Runtimes}}' 2>/dev/null | grep -q nvidia; then
+    echo "Warning: --gpu: Docker has no 'nvidia' runtime — install NVIDIA Container Toolkit, or the session will fail to start." >&2
+  fi
+fi
+
+# --audio: forward the host PulseAudio (or PipeWire-pulse) socket, so pactl/parec in the container see the
+# host sources, including the "*.monitor" ones (system audio). Only the socket file is mounted, not the whole
+# runtime dir. Note: this gives the container access to the microphone too.
+audio_run_opts=()
+if [ "$want_audio" -eq 1 ]; then
+  _xdg="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+  _pulse_sock="${PULSE_SERVER:-}"
+  case "$_pulse_sock" in unix:*) _pulse_sock="${_pulse_sock#unix:}" ;; *) _pulse_sock="$_xdg/pulse/native" ;; esac
+  if [ -S "$_pulse_sock" ]; then
+    audio_run_opts+=(-v "$_pulse_sock:$_pulse_sock" -e "PULSE_SERVER=unix:$_pulse_sock")
+  else
+    echo "Warning: --audio: PulseAudio socket not found at '$_pulse_sock' — continuing without audio." >&2
+  fi
+  unset _xdg _pulse_sock
+fi
+
 IMAGE=slaweekq/claude-docker:latest
 
 # --pull / --build: stop running session before replacing the image
@@ -248,6 +282,14 @@ fi
 
 if [ "$force_pull" -eq 1 ] || ! docker image inspect "$IMAGE" >/dev/null 2>&1; then
   docker compose -f ./docker-compose.yml pull
+fi
+
+# Once per launcher version (e.g. after `apt upgrade`): refresh the image so container-side migrations
+# (menu.sh) match the new launcher. Never fatal — an offline start must still work.
+_pull_marker="$(dirname "$CLAUDE_HOME")/.pulled-launcher-version"
+if [ "$force_build" -eq 0 ] && [ "$(cat "$_pull_marker" 2>/dev/null || true)" != "$LAUNCHER_VERSION" ]; then
+  [ "$force_pull" -eq 1 ] || docker compose -f ./docker-compose.yml pull || true
+  echo "$LAUNCHER_VERSION" > "$_pull_marker" 2>/dev/null || true
 fi
 
 # Build image only on explicit --build (regular users always pull a prebuilt image)
@@ -356,7 +398,89 @@ if [ "$start_dashboard" -eq 1 ] && [ ${#passthrough_args[@]} -eq 0 ]; then
   unset _dashboard_port
 fi
 
+# Playwright MCP: the browser lives on the host, not in the image (keeps the image small).
+# The launcher starts `@playwright/mcp` on localhost:$PW_PORT; the container reaches it over the host
+# network (mcp.json: http://localhost:$PW_PORT/mcp). --isolated keeps the browser profile in memory, so
+# no host cookies/logins are exposed to the session. Needs node/npx on the host; silently skipped otherwise.
+PW_PORT=8931
+PW_PIDFILE="$_SVC_LOCK_DIR/playwright.pid"
+pw_registered=0
+
+_pw_up() { curl -s -o /dev/null --max-time 2 "http://localhost:$PW_PORT/mcp"; }
+
+# Print the browser flags for @playwright/mcp; empty output = no usable browser found.
+_pw_browser_args() {
+  local b
+  for b in google-chrome-stable google-chrome; do
+    command -v "$b" >/dev/null 2>&1 && { echo "--browser chrome"; return; }
+  done
+  for b in chromium chromium-browser; do
+    command -v "$b" >/dev/null 2>&1 && { echo "--executable-path $(command -v "$b")"; return; }
+  done
+  # No system browser: fetch Playwright's Chromium into ~/.cache/ms-playwright (user space, no sudo), once.
+  b="$(find "$HOME/.cache/ms-playwright" -maxdepth 3 -type f -name chrome 2>/dev/null | sort | tail -1)"
+  if [ -z "$b" ]; then
+    echo "==> No Chrome found on host — installing Playwright Chromium (one-time)…" >&2
+    npx -y playwright install chromium >&2 || true
+    b="$(find "$HOME/.cache/ms-playwright" -maxdepth 3 -type f -name chrome 2>/dev/null | sort | tail -1)"
+  fi
+  [ -n "$b" ] && echo "--executable-path $b"
+  return 0
+}
+
+_pw_start() {
+  if _pw_up; then
+    pw_registered=1; _svc_register playwright
+    return
+  fi
+  if ! command -v npx >/dev/null 2>&1; then
+    echo "==> Playwright MCP skipped: node/npx not found on host (sudo apt install nodejs npm; --no-playwright to silence)" >&2
+    return
+  fi
+  local browser_args mode=()
+  browser_args="$(_pw_browser_args)"
+  if [ -z "$browser_args" ]; then
+    echo "==> Playwright MCP skipped: no browser on host (install google-chrome-stable or chromium)" >&2
+    return
+  fi
+  { [ -n "${DISPLAY:-}" ] || [ -n "${WAYLAND_DISPLAY:-}" ]; } || mode=(--headless)
+  # Ubuntu 23.10+ blocks unprivileged user namespaces via AppArmor, so a downloaded Chromium (Playwright cache,
+  # snap chromium) dies with "No usable sandbox!". Google Chrome (--browser chrome) ships its own AppArmor profile,
+  # so only the --executable-path case needs --no-sandbox. Acceptable here: --isolated profile, and the browser
+  # only opens pages Claude asks for.
+  case "$browser_args" in
+    *--executable-path*)
+      if [ "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null)" = "1" ]; then
+        mode+=(--no-sandbox)
+      fi ;;
+  esac
+  echo "==> Starting Playwright MCP on host (localhost:$PW_PORT)…"
+  mkdir -p "$_SVC_LOCK_DIR"
+  # setsid: own process group, so Ctrl+C in the session doesn't kill it and we can stop the whole tree later
+  # shellcheck disable=SC2086  # browser_args is intentionally word-split
+  setsid npx -y @playwright/mcp@latest --port "$PW_PORT" --isolated $browser_args "${mode[@]}" \
+    >"${TMPDIR:-/tmp}/claude-playwright-mcp.log" 2>&1 &
+  echo $! > "$PW_PIDFILE"
+  pw_registered=1; _svc_register playwright
+  for _i in $(seq 1 60); do
+    _pw_up && return
+    sleep 1
+  done
+  echo "    Playwright MCP not ready yet — see ${TMPDIR:-/tmp}/claude-playwright-mcp.log" >&2
+}
+
+if [ "$start_playwright" -eq 1 ] && [ ${#passthrough_args[@]} -eq 0 ]; then
+  _pw_start
+fi
+
 _cleanup_optional_services() {
+  if [ "$pw_registered" -eq 1 ]; then
+    _svc_unregister playwright
+    if ! _svc_in_use playwright && [ -f "$PW_PIDFILE" ]; then
+      kill -- "-$(cat "$PW_PIDFILE")" 2>/dev/null || true
+      rm -f "$PW_PIDFILE"
+    fi
+  fi
   if [ "$start_comfyui" -eq 1 ] && [ ${#passthrough_args[@]} -eq 0 ]; then
     _svc_unregister comfyui
     if ! _svc_in_use comfyui; then
@@ -395,16 +519,16 @@ trap _cleanup_optional_services EXIT
 if [ ${#passthrough_args[@]} -gt 0 ]; then
   tty_opts=()
   { [ -t 0 ] && [ -t 1 ]; } || tty_opts=(-T)
-  exec docker compose -f ./docker-compose.yml run --rm "${tty_opts[@]}" "${x11_run_opts[@]}" \
-    --label claude-docker.role=exec claude --exec "${passthrough_args[@]}"
+  exec docker compose -f ./docker-compose.yml run --rm "${tty_opts[@]}" "${x11_run_opts[@]}" "${audio_run_opts[@]}" \
+    --label claude-docker.role=exec "$claude_service" --exec "${passthrough_args[@]}"
 fi
 
-if [ "$start_comfyui" -eq 1 ] || [ "$start_headroom" -eq 1 ] || [ "$start_dashboard" -eq 1 ]; then
+if [ "$start_comfyui" -eq 1 ] || [ "$start_headroom" -eq 1 ] || [ "$start_dashboard" -eq 1 ] || [ "$pw_registered" -eq 1 ]; then
   # Named explicitly (not compose's auto-generated name) so the EXIT trap's
   # safety-net removal above can target this exact container.
   _session_container_name="claude-docker-session-$$"
   # Without exec so the shell survives to run the EXIT trap (stops optional services on session end)
-  docker compose -f ./docker-compose.yml run --rm --name "$_session_container_name" --label claude-docker.role=session --label "claude-docker.project=$project_name" "${vol_opts[@]}" "${scratch_run_opts[@]}" "${x11_run_opts[@]}" "${headroom_run_opts[@]}" claude "${mode_arg[@]}"
+  docker compose -f ./docker-compose.yml run --rm --name "$_session_container_name" --label claude-docker.role=session --label "claude-docker.project=$project_name" "${vol_opts[@]}" "${scratch_run_opts[@]}" "${x11_run_opts[@]}" "${audio_run_opts[@]}" "${headroom_run_opts[@]}" "$claude_service" "${mode_arg[@]}"
 else
-  exec docker compose -f ./docker-compose.yml run --rm --label claude-docker.role=session --label "claude-docker.project=$project_name" "${vol_opts[@]}" "${scratch_run_opts[@]}" "${x11_run_opts[@]}" "${headroom_run_opts[@]}" claude "${mode_arg[@]}"
+  exec docker compose -f ./docker-compose.yml run --rm --label claude-docker.role=session --label "claude-docker.project=$project_name" "${vol_opts[@]}" "${scratch_run_opts[@]}" "${x11_run_opts[@]}" "${audio_run_opts[@]}" "${headroom_run_opts[@]}" "$claude_service" "${mode_arg[@]}"
 fi

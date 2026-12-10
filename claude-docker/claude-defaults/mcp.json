@@ -45,6 +45,16 @@
       },
       "type": "stdio"
     },
+    "grafana-stage": {
+      "args": ["mcp-grafana", "--disable-write"],
+      "command": "uvx",
+      "env": {
+        "GRAFANA_SERVICE_ACCOUNT_TOKEN": "${GRAFANA_STAGE_SERVICE_ACCOUNT_TOKEN}",
+        "GRAFANA_URL": "${GRAFANA_STAGE_URL}",
+        "NO_PROXY": "*"
+      },
+      "type": "stdio"
+    },
     "kubernetes": {
       "args": ["-y", "mcp-server-kubernetes"],
       "command": "npx",
@@ -53,11 +63,21 @@
       },
       "type": "stdio"
     },
-    "playwright": {
-      "args": ["-y", "@playwright/mcp@latest"],
-      "command": "npx",
-      "env": {},
+    "markitdown": {
+      "args": ["--python", "3.12", "markitdown-mcp"],
+      "command": "uvx",
       "type": "stdio"
+    },
+    "outline": {
+      "headers": {
+        "Authorization": "Bearer ${OUTLINE_API_TOKEN:-}"
+      },
+      "type": "http",
+      "url": "${OUTLINE_URL:-}/mcp"
+    },
+    "playwright": {
+      "type": "http",
+      "url": "http://localhost:8931/mcp"
     },
     "sentry": {
       "type": "http",
