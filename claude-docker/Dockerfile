@@ -15,7 +15,7 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends \
       git git-lfs openssh-client ca-certificates curl less jq gnupg fzf \
       postgresql-client default-mysql-client redis-tools \
-      unzip locales xclip wl-clipboard \
+      unzip locales xclip wl-clipboard pulseaudio-utils \
  && echo "en_US.UTF-8 UTF-8" > /etc/locale.gen \
  && locale-gen \
  && install -m 0755 -d /etc/apt/keyrings \

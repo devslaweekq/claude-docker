@@ -85,6 +85,9 @@ First run pulls the image from Docker Hub automatically.
 | `./claude-docker/launcher --build`        | Build the image locally (maintainers)                           |
 | `./claude-docker/launcher --comfyui`      | Start ComfyUI (Docker, GPU) before the session, stop it on exit |
 | `./claude-docker/launcher --headroom`     | Start Headroom proxy before the session, stop it on exit        |
+| `./claude-docker/launcher --gpu`          | Pass the NVIDIA GPU into the session container                  |
+| `./claude-docker/launcher --audio`        | Forward the host PulseAudio/PipeWire socket (system audio, mic) |
+| `./claude-docker/launcher --media`        | Shorthand for `--gpu --audio`                                   |
 | `./claude-docker/launcher --install`      | Add a command to your PATH                                      |
 | `./claude-docker/launcher <claude args…>` | Passthrough — run `claude <args…>` in the container, then exit  |
 

@@ -18,6 +18,20 @@ services:
       - ./certs:/tmp/certs-input:ro
       # /workspace/<name> mounts are passed dynamically by the launcher via -v flags (PROJECT_DIRS)
 
+  # Same session container + NVIDIA GPU; selected by the launcher with --gpu / --media
+  claude-gpu:
+    extends:
+      service: claude
+    profiles:
+      - gpu
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
   # ComfyUI — host network, listens on localhost:8188 (see PORTS.md)
   comfyui:
     image: slaweekq/comfyui:latest
