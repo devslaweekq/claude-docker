@@ -105,8 +105,10 @@ if [ -n "${CLAUDE_CODE_OAUTH_TOKEN:-}" ] || [ -n "${ANTHROPIC_API_KEY:-}" ] || [
 fi
 
 # claude-mem plugin requires zod v4 but doesn't bundle it — install if missing.
+# Only when the plugin is enabled in settings.json (enabledPlugins); otherwise skip the npm install.
 _cm_dir="$HOME/.claude/plugins/cache/thedotmack/claude-mem"
-if [ -d "$_cm_dir" ]; then
+if [ -d "$_cm_dir" ] \
+    && jq -e '.enabledPlugins["claude-mem@thedotmack"] == true' "$HOME/.claude/settings.json" >/dev/null 2>&1; then
   _cm_ver=$(ls -1 "$_cm_dir" 2>/dev/null | sort -V | tail -1)
   if [ -n "$_cm_ver" ] && [ ! -f "$_cm_dir/$_cm_ver/node_modules/zod/package.json" ]; then
     echo "==> Fixing claude-mem plugin: installing zod …" >&2
