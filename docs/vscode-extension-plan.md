@@ -38,7 +38,7 @@ Source of truth: `claude-docker/launcher`, `docker-compose.yml`, `claude-docker/
 | Session list / resume        | `sessions.js` reads `~/.claude/projects/<encoded cwd>/<id>.jsonl` (encoding: `/`, `_`, `.` → `-`)                                        | Read the same files on the host from the shared home dir     |
 | MCP servers on/off           | `menu.sh` edits `mcpServers` in `~/.claude.json` against shipped `claude-defaults/mcp.json`                                              | TS port of the same merge/toggle logic, with a checkbox list |
 | Defaults seeding             | `claude-defaults/{CLAUDE.md,settings.json,mcp.json}` seeded into home once                                                               | Bundle the defaults in the extension; seed on first run      |
-| Optional services            | `--comfyui` (GPU, :8188), `--headroom` (proxy, :8787) via compose profiles, stopped on exit, ref-counted across sessions                 | Toggle buttons; same containers/labels; ref-count by label   |
+| Optional services            | `--comfyui` (GPU, :8188), Ollama (:11434) and LiteLLM (:4000) via compose profiles, stopped on exit, ref-counted across sessions         | Toggle buttons; same containers/labels; ref-count by label   |
 | Host Playwright MCP          | Launcher starts a host-side server (node + Chrome), `--no-playwright` to skip                                                            | Same, optional, off by default _(assumption)_                |
 | Proxy / TLS CA               | `HTTP_PROXY`, `HTTPS_PROXY`, `NODE_EXTRA_CA_CERTS`, `./certs` mounted read-only                                                          | Settings + pass-through to the container                     |
 | Image pull / update          | `--pull`, `--build` (maintainers only)                                                                                                   | "Pull latest image" command; `--build` out of scope          |
@@ -81,8 +81,8 @@ Rules:
 - Validation on save: URL is `https://` (or `http://localhost` / private host with an explicit warning), exactly one credential.
 - "Test connection" command: a throwaway container that runs a minimal `claude -p` call and reports success or the
   HTTP status, without printing the key.
-- With a custom endpoint the "Headroom" toggle is disabled with an explanation: the launcher overrides
-  `ANTHROPIC_BASE_URL` with the local Headroom proxy, so the two cannot be combined.
+- Provider profiles (`--profile ollama|openai`) set `ANTHROPIC_BASE_URL` to the local Ollama / LiteLLM service; the UI
+  offers them as a profile picker instead of free-form endpoint fields when a matching `.env.<profile>.local` exists.
 - Proxy settings: offer to add the endpoint host to `NO_PROXY` when an outbound proxy is configured.
 - Third-party endpoints see all prompts and file contents Claude sends. The UI should show the endpoint host in the
   status bar and ask for a one-time confirmation when a non-Anthropic host is selected.
@@ -96,7 +96,7 @@ src/
   docker/
     cli.ts                spawn docker, parse output, error mapping
     runSession.ts         build the `docker run` argv (mounts, env, network, user, labels)
-    services.ts           comfyui / headroom start/stop, label-based ref counting
+    services.ts           comfyui / ollama / litellm start/stop, label-based ref counting
     image.ts              pull, version check
   projects/discovery.ts   PROJECT_DIRS roots -> projects, path <-> /workspace mapping
   sessions/
@@ -107,7 +107,7 @@ src/
     state.ts              read/write mcpServers in ~/.claude.json (port of menu.sh logic)
   ui/
     projectsView.ts       TreeView: projects -> sessions
-    servicesView.ts       ComfyUI / Headroom / Playwright toggles + status
+    servicesView.ts       ComfyUI / Ollama / LiteLLM / Playwright toggles + status
     mcpView.ts            QuickPick / TreeView with checkboxes
     statusBar.ts          Docker state, active sessions, version
   terminal/launch.ts      createTerminal + sendText / shellPath+args
@@ -157,9 +157,9 @@ the "connected servers" detection) against the bundled `mcp.json`. _Accept:_ sam
 **WP6. Projects/sessions tree view** (needs WP3, WP4). Projects → sessions; actions: new session, resume
 (`claude --resume <id>`), open scratch, open bash. _Accept:_ resume opens the right session; empty and error states handled.
 
-**WP7. Optional services** (needs WP1, WP2). ComfyUI and Headroom start/stop with status polling, label-based
+**WP7. Optional services** (needs WP1, WP2). ComfyUI, Ollama and LiteLLM start/stop with status polling, label-based
 ref counting so closing one session does not stop a service another session uses (mirror `_svc_register` /
-`_svc_in_use` in `launcher`), Headroom routing env for sessions. _Accept:_ two concurrent sessions, closing one keeps the
+`_svc_in_use` in `launcher`), profile env (`CLAUDE_PROFILE`, `ANTHROPIC_BASE_URL`) for sessions. _Accept:_ two concurrent sessions, closing one keeps the
 service up; closing the last stops it; GPU absence produces a clear message.
 
 **WP8. MCP view** (needs WP5). Checkbox UI over the catalog showing connected vs available servers, with a note

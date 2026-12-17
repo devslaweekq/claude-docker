@@ -6,7 +6,10 @@
 #   launcher --build    — local docker compose build (test changes, no push)
 #   launcher --pull     — pull latest image from Docker Hub, then start
 #   launcher --comfyui  — start ComfyUI Docker service before session, stop it on exit
-#   launcher --headroom — start Headroom proxy before session, route claude through it, stop it on exit
+#   launcher --profile <ollama|openai> — provider profile (or env CLAUDE_PROFILE): overlays .env.<name>.local on .env
+#                         (create it with `cp .env.<name> .env.<name>.local`) and auto-starts the profile's service
+#                         (ollama -> Ollama on :11434, pulls $OLLAMA_MODEL if missing; openai -> LiteLLM on :4000)
+#   launcher --hw [args] — hardware check + model recommendations (runs hw-check.sh next to this file), then exit
 #   launcher --no-playwright — don't start the host-side Playwright MCP server (needs node + Chrome on the host)
 #   launcher --install [--force] — add launcher to PATH (auto claude, or pick name if claude exists); --force re-runs install
 #   launcher <args…>    — passthrough: run `claude <args…>` in the container, then exit
@@ -41,11 +44,19 @@ LAUNCHER="$SELF"
 [ -x "$INSTALL_DIR/launcher" ] && LAUNCHER="$INSTALL_DIR/launcher"
 
 # Keep in sync with version in package.json
-LAUNCHER_VERSION="1.6.3"
+LAUNCHER_VERSION="1.7.0"
 
 if [ "${1:-}" = "-v" ] || [ "${1:-}" = "--version" ]; then
   echo "claude-docker $LAUNCHER_VERSION"
   exit 0
+fi
+
+if [ "${1:-}" = "--hw" ]; then
+  if [ ! -f "$SELF_DIR/hw-check.sh" ]; then
+    echo "launcher: hw-check.sh not found next to the launcher ($SELF_DIR) — reinstall or update claude-docker." >&2
+    exit 1
+  fi
+  exec bash "$SELF_DIR/hw-check.sh" "${@:2}"
 fi
 
 if [ "${1:-}" = "--install" ]; then
@@ -141,9 +152,8 @@ CLAUDE_HOME="${CLAUDE_HOME:-$HOME/claude-docker/home}"
 export CLAUDE_HOME
 COMFYUI_HOME="${COMFYUI_HOME:-$(dirname "$CLAUDE_HOME")/comfyui}"
 export COMFYUI_HOME
-HEADROOM_HOME="${HEADROOM_HOME:-$(dirname "$CLAUDE_HOME")/headroom}"
-export HEADROOM_HOME
-[ -d "$HEADROOM_HOME/.headroom" ] || mkdir -p "$HEADROOM_HOME/.headroom"
+OLLAMA_HOME="${OLLAMA_HOME:-$(dirname "$CLAUDE_HOME")/ollama}"   # model store of the `ollama` compose service
+export OLLAMA_HOME
 
 if [ ! -f .env ]; then
   echo "Missing .env — copy .env.example, set PROJECT_DIRS, then retry:" >&2
@@ -154,25 +164,79 @@ fi
 force_pull=0
 force_build=0
 start_comfyui=0
-start_headroom=0
 start_playwright=1
+profile="${CLAUDE_PROFILE:-}"                 # --profile <name> / env CLAUDE_PROFILE: provider profile (ollama|openai)
 want_gpu=0                                    # --gpu: pass the NVIDIA GPU into the session container
 want_audio=0                                  # --audio: forward the host PulseAudio/PipeWire socket
 passthrough_args=()                           # claude args forwarded into the container (claude auth status, login, …)
 
-for a in "$@"; do
+_args=("$@")
+_i=0
+while [ "$_i" -lt "${#_args[@]}" ]; do
+  a="${_args[$_i]}"
   case "$a" in
     --pull)      force_pull=1 ;;
     --build)     force_build=1 ;;
     --comfyui)   start_comfyui=1 ;;
-    --headroom)  start_headroom=1 ;;
     --no-playwright) start_playwright=0 ;;
     --gpu)       want_gpu=1 ;;
     --audio)     want_audio=1 ;;
     --media)     want_gpu=1; want_audio=1 ;;   # shorthand for --gpu --audio
+    --profile)
+      _i=$((_i + 1))
+      if [ "$_i" -ge "${#_args[@]}" ]; then
+        echo "launcher: --profile needs a name (ollama|openai)" >&2
+        exit 1
+      fi
+      profile="${_args[$_i]}" ;;
+    --profile=*) profile="${a#--profile=}" ;;
     *)           passthrough_args+=("$a") ;;
   esac
+  _i=$((_i + 1))
 done
+unset _args _i
+
+# --- Provider profile: validate, require its overlay file, point compose at it ---
+# Known profiles; the matching templates (.env.<name>) are committed, the user's copy is .env.<name>.local (gitignored).
+KNOWN_PROFILES="ollama openai"
+profile_service=""        # compose service started for the profile (ollama | ollama-gpu | litellm); empty = none
+profile_svc_key=""        # ref-count key / port owner (ollama | litellm)
+profile_run_opts=()       # extra docker compose run flags (CLAUDE_PROFILE for the proxy guard)
+if [ -n "$profile" ]; then
+  case " $KNOWN_PROFILES " in
+    *" $profile "*) ;;
+    *) echo "launcher: unknown profile '$profile' (known: $KNOWN_PROFILES)" >&2; exit 1 ;;
+  esac
+  if [ ! -f "$REPO/.env.$profile.local" ]; then
+    echo "Missing .env.$profile.local — create it from the template, fill in the values, then retry:" >&2
+    echo "  cd \"$REPO\" && cp .env.$profile .env.$profile.local && chmod 600 .env.$profile.local" >&2
+    exit 1
+  fi
+  # Compose loads it after .env via env_file `path: ${CLAUDE_PROFILE_ENV_FILE}` (later file wins); the same file
+  # reaches the session container and the profile's service. Needs Docker Compose >= 2.24.0.
+  export CLAUDE_PROFILE_ENV_FILE="$REPO/.env.$profile.local"
+  profile_run_opts=(-e "CLAUDE_PROFILE=$profile")
+  case "$profile" in
+    ollama) profile_svc_key=ollama ;;
+    openai) profile_svc_key=litellm ;;
+  esac
+else
+  # Default scenario: nothing to overlay (a stray exported value must not change behaviour)
+  unset CLAUDE_PROFILE_ENV_FILE
+fi
+
+# The compose files use env_file entries with `required: false` (profile overlay) — Docker Compose >= 2.24.0.
+# Fail early with a clear message instead of an obscure schema error; an unknown version is let through.
+_compose_min="2.24.0"
+_compose_ver="$(docker compose version --short 2>/dev/null || true)"
+_compose_ver="${_compose_ver#v}"
+if [[ "$_compose_ver" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] \
+   && [ "$(printf '%s\n%s\n' "$_compose_min" "$_compose_ver" | sort -V | head -1)" != "$_compose_min" ]; then
+  echo "launcher: Docker Compose $_compose_ver is too old — $_compose_min or newer is required." >&2
+  echo "  Update the Compose plugin: https://docs.docker.com/compose/install/" >&2
+  exit 1
+fi
+unset _compose_min _compose_ver
 
 # --- PROJECT_DIRS from .env: comma-separated parent dirs; each immediate subdir → /workspace/<name> ---
 proj="$(grep -E '^PROJECT_DIRS=' .env | tail -1 | cut -d= -f2- || true)"   # || true: no match must not trip set -e/pipefail
@@ -185,7 +249,6 @@ here="$(readlink -f "$CALLER_PWD" 2>/dev/null || echo "$CALLER_PWD")"
 vol_opts=()            # -v flags, one per mounted project subdir
 mode_arg=()            # claude-launch arg: empty → full menu, /workspace/… → session picker
 scratch_run_opts=()    # extra docker compose run flags for the scratch bind-mount
-headroom_run_opts=()   # extra docker compose run flags to route claude through the Headroom proxy
 at_root=0              # caller cwd is a PROJECT_DIRS parent → full menu, no scratch bind-mount
 
 # Single pass: mount every subdir, and meanwhile detect which one (if any) holds the caller cwd.
@@ -329,21 +392,73 @@ if [ "$start_comfyui" -eq 1 ] && [ ${#passthrough_args[@]} -eq 0 ]; then
   fi
 fi
 
-if [ "$start_headroom" -eq 1 ] && [ ${#passthrough_args[@]} -eq 0 ]; then
-  _svc_register headroom
-  if curl -sf http://localhost:8787/readyz >/dev/null 2>&1; then
-    echo "==> Headroom already running at localhost:8787 — skipping start"
+# Profile services: `--profile ollama` -> Ollama (11434), `--profile openai` -> LiteLLM router (4000).
+# Same pattern as ComfyUI: ref-counted, skipped when the port already answers (e.g. host-installed Ollama).
+_http_ok() { curl -sf --noproxy '*' --max-time 3 "$1" >/dev/null 2>&1; }
+
+# Read ONE key from a profile file without sourcing it (comment/space/quote stripping like PROJECT_DIRS above)
+_envfile_get() {
+  local v
+  v="$(grep -E "^[[:space:]]*(export[[:space:]]+)?$2=" "$1" 2>/dev/null | tail -1 | cut -d= -f2- || true)"
+  v="${v%% #*}"
+  v="${v#"${v%%[![:space:]]*}"}"; v="${v%"${v##*[![:space:]]}"}"
+  v="${v#\"}"; v="${v%\"}"; v="${v#\'}"; v="${v%\'}"
+  printf '%s' "$v"
+}
+
+# Pull $OLLAMA_MODEL (from the profile file) when it is not present yet. Never fatal.
+_ollama_ensure_model() {
+  local model
+  model="$(_envfile_get "$CLAUDE_PROFILE_ENV_FILE" OLLAMA_MODEL)"
+  [ -n "$model" ] || return 0
+  if curl -sf --noproxy '*' --max-time 10 -d "{\"model\":\"$model\"}" http://localhost:11434/api/show >/dev/null 2>&1; then
+    echo "    Ollama model '$model' already present"
+    return 0
+  fi
+  echo "==> Pulling Ollama model '$model' (first run can take a while)…"
+  if [ -n "$profile_service" ] && docker compose -f ./docker-compose.yml --profile "$profile_service" ps --status running -q "$profile_service" 2>/dev/null | grep -q .; then
+    docker compose -f ./docker-compose.yml --profile "$profile_service" exec -T "$profile_service" ollama pull "$model" \
+      || echo "    Warning: 'ollama pull $model' failed — pull it manually: docker compose exec $profile_service ollama pull $model" >&2
+  elif command -v ollama >/dev/null 2>&1; then
+    ollama pull "$model" || echo "    Warning: 'ollama pull $model' failed" >&2
   else
-    echo "==> Starting Headroom Docker service…"
-    docker compose -f ./docker-compose.yml --profile headroom up -d headroom
+    echo "    Warning: Ollama runs outside Docker and 'ollama' is not on PATH — pull '$model' manually." >&2
+  fi
+}
+
+if [ -n "$profile_svc_key" ] && [ ${#passthrough_args[@]} -eq 0 ]; then
+  _svc_register "$profile_svc_key"
+  case "$profile_svc_key" in
+    ollama)
+      profile_service=ollama
+      # GPU variant when Docker has the nvidia runtime (same detection as --gpu)
+      if docker info --format '{{json .Runtimes}}' 2>/dev/null | grep -q nvidia; then profile_service=ollama-gpu; fi
+      _svc_url=http://localhost:11434/api/version; _svc_label="Ollama"; _svc_port=11434 ;;
+    litellm)
+      profile_service=litellm
+      _svc_url=http://localhost:4000/health/readiness; _svc_label="LiteLLM"; _svc_port=4000 ;;
+  esac
+  _svc_ready=0
+  if _http_ok "$_svc_url"; then
+    echo "==> $_svc_label already running at localhost:$_svc_port — skipping start"
+    _svc_ready=1
+  else
+    echo "==> Starting $_svc_label Docker service ($profile_service)…"
+    [ "$profile_svc_key" = ollama ] && mkdir -p "$OLLAMA_HOME"
+    docker compose -f ./docker-compose.yml --profile "$profile_service" up -d "$profile_service"
     for _i in $(seq 1 60); do
-      curl -sf http://localhost:8787/readyz >/dev/null 2>&1 && break
+      if _http_ok "$_svc_url"; then _svc_ready=1; break; fi
       sleep 2
     done
-    echo "    Headroom ready at localhost:8787"
+    if [ "$_svc_ready" -eq 1 ]; then
+      echo "    $_svc_label ready at localhost:$_svc_port"
+    else
+      echo "    Warning: $_svc_label not ready after 120s — check: docker compose logs $profile_service" >&2
+    fi
   fi
-  # Route claude's own API traffic through the proxy — starting the container alone doesn't do this
-  headroom_run_opts=(-e ANTHROPIC_BASE_URL=http://localhost:8787)
+  if [ "$profile_svc_key" = ollama ] && [ "$_svc_ready" -eq 1 ]; then
+    _ollama_ensure_model
+  fi
 fi
 
 # Playwright MCP: the browser lives on the host, not in the image (keeps the image small).
@@ -436,11 +551,11 @@ _cleanup_optional_services() {
       docker compose -f ./docker-compose.yml stop comfyui 2>/dev/null || true
     fi
   fi
-  if [ "$start_headroom" -eq 1 ] && [ ${#passthrough_args[@]} -eq 0 ]; then
-    _svc_unregister headroom
-    if ! _svc_in_use headroom; then
-      echo "==> Stopping Headroom Docker service…"
-      docker compose -f ./docker-compose.yml stop headroom 2>/dev/null || true
+  if [ -n "$profile_service" ]; then
+    _svc_unregister "$profile_svc_key"
+    if ! _svc_in_use "$profile_svc_key"; then
+      echo "==> Stopping $profile_service Docker service…"
+      docker compose -f ./docker-compose.yml stop "$profile_service" 2>/dev/null || true
     fi
   fi
 }
@@ -453,13 +568,13 @@ trap _cleanup_optional_services EXIT
 if [ ${#passthrough_args[@]} -gt 0 ]; then
   tty_opts=()
   { [ -t 0 ] && [ -t 1 ]; } || tty_opts=(-T)
-  exec docker compose -f ./docker-compose.yml run --rm "${tty_opts[@]}" "${x11_run_opts[@]}" "${audio_run_opts[@]}" \
+  exec docker compose -f ./docker-compose.yml run --rm "${tty_opts[@]}" "${x11_run_opts[@]}" "${audio_run_opts[@]}" "${profile_run_opts[@]}" \
     --label claude-docker.role=exec "$claude_service" --exec "${passthrough_args[@]}"
 fi
 
-if [ "$start_comfyui" -eq 1 ] || [ "$start_headroom" -eq 1 ] || [ "$pw_registered" -eq 1 ]; then
+if [ "$start_comfyui" -eq 1 ] || [ -n "$profile_service" ] || [ "$pw_registered" -eq 1 ]; then
   # Without exec so the shell survives to run the EXIT trap (stops optional services on session end)
-  docker compose -f ./docker-compose.yml run --rm --label claude-docker.role=session "${vol_opts[@]}" "${scratch_run_opts[@]}" "${x11_run_opts[@]}" "${audio_run_opts[@]}" "${headroom_run_opts[@]}" "$claude_service" "${mode_arg[@]}"
+  docker compose -f ./docker-compose.yml run --rm --label claude-docker.role=session "${vol_opts[@]}" "${scratch_run_opts[@]}" "${x11_run_opts[@]}" "${audio_run_opts[@]}" "${profile_run_opts[@]}" "$claude_service" "${mode_arg[@]}"
 else
-  exec docker compose -f ./docker-compose.yml run --rm --label claude-docker.role=session "${vol_opts[@]}" "${scratch_run_opts[@]}" "${x11_run_opts[@]}" "${audio_run_opts[@]}" "${headroom_run_opts[@]}" "$claude_service" "${mode_arg[@]}"
+  exec docker compose -f ./docker-compose.yml run --rm --label claude-docker.role=session "${vol_opts[@]}" "${scratch_run_opts[@]}" "${x11_run_opts[@]}" "${audio_run_opts[@]}" "${profile_run_opts[@]}" "$claude_service" "${mode_arg[@]}"
 fi

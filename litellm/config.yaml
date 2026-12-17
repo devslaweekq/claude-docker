@@ -1,0 +1,21 @@
+# LiteLLM proxy config for the `openai` profile (launcher --profile openai).
+# Claude Code speaks the Anthropic API (/v1/messages); LiteLLM translates it to OpenAI.
+# Mounted into the litellm container; secrets come from .env.openai.local via environment variables.
+#
+# Model names are NOT hardcoded here: the wildcard below accepts any "openai/<model>" name, and the
+# name Claude Code sends is set by ANTHROPIC_MODEL / ANTHROPIC_DEFAULT_*_MODEL in .env.openai.local
+# (e.g. ANTHROPIC_MODEL=openai/gpt-4.1 is forwarded to OpenAI as gpt-4.1).
+
+model_list:
+  - model_name: 'openai/*'
+    litellm_params:
+      model: 'openai/*'
+      api_key: os.environ/OPENAI_API_KEY
+
+litellm_settings:
+  # Drop request params OpenAI does not support (Claude Code sends Anthropic-only fields).
+  drop_params: true
+
+general_settings:
+  # Clients (Claude Code) must send this key as "Authorization: Bearer <key>".
+  master_key: os.environ/LITELLM_MASTER_KEY

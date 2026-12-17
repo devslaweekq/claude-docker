@@ -14,6 +14,11 @@ services:
       - LC_ALL=en_US.UTF-8
     env_file:
       - ./.env # secrets + settings (token, proxy, PROJECT_DIRS, GH_TOKEN)
+      # Provider profile overlay: `launcher --profile <name>` exports CLAUDE_PROFILE_ENV_FILE=<dir>/.env.<name>.local
+      # (loaded after .env, later file wins). Unset → points at a non-existent file that `required: false` skips,
+      # i.e. exactly the old behaviour. `required:` needs Docker Compose >= 2.24.0.
+      - path: ${CLAUDE_PROFILE_ENV_FILE:-.env.none}
+        required: false
     volumes:
       # persistent Claude home on host (~/claude-docker/home)
       - ${CLAUDE_HOME}:/home/node
@@ -45,31 +50,4 @@ services:
       # torch + ComfyUI deps install here on first run (entrypoint.sh), not
       # baked into the image — persists across container recreation.
       - ${COMFYUI_HOME}/venv:/opt/venv
-    restart: 'no'
-
-  # Headroom proxy — host network, listens on localhost:8787 (see PORTS.md)
-  headroom:
-    image: ghcr.io/chopratejas/headroom:latest
-    labels:
-      - claude-docker.role=headroom
-    profiles:
-      - headroom
-    network_mode: host
-    environment:
-      - HEADROOM_HOST=0.0.0.0
-      - HTTP_PROXY=${HTTP_PROXY:-}
-      - HTTPS_PROXY=${HTTPS_PROXY:-}
-      - NO_PROXY=${NO_PROXY:-}
-      - http_proxy=${HTTP_PROXY:-}
-      - https_proxy=${HTTPS_PROXY:-}
-      - no_proxy=${NO_PROXY:-}
-      # Speed tuning (documented only in headroom's CHANGELOG.md, not the stable config docs —
-      # revisit these if a future headroom release changes their meaning or defaults).
-      - HEADROOM_BACKGROUND_COMPRESSION=true # forward uncompressed immediately, compress in background — biggest latency win for a single interactive session
-      - HEADROOM_TEXT_CRUSHER=true # fast deterministic compressor instead of the ModernBERT model
-      - HEADROOM_COMPRESSION_DEADLINE_MS=150 # cap worst-case compression stall per request
-      - HEADROOM_KOMPRESS_MAX_TOKENS=50000 # route oversized turns around the ML model entirely
-      - HEADROOM_COLD_START_FAST_PASS_TIMEOUT_SECONDS=5 # shrink the first-request cold-start budget (default 10s)
-    volumes:
-      - ${HEADROOM_HOME}/.headroom:/home/nonroot/.headroom
     restart: 'no'

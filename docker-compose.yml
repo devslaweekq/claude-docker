@@ -1,4 +1,26 @@
 # Installed layout (~/claude-docker) — image from Docker Hub, no local build.
+# Ollama definition shared by the `ollama` (CPU) and `ollama-gpu` (NVIDIA) services (YAML anchor, merged with `<<`).
+x-ollama-common: &ollama-common
+  image: ${OLLAMA_IMAGE:-ollama/ollama:latest}
+  labels:
+    - claude-docker.role=ollama
+  network_mode: host
+  # Profile overlay (.env.ollama.local), so OLLAMA_* server tuning (OLLAMA_KEEP_ALIVE, OLLAMA_CONTEXT_LENGTH, …) applies
+  env_file:
+    - path: ${CLAUDE_PROFILE_ENV_FILE:-.env.none}
+      required: false
+  environment:
+    - OLLAMA_HOST=127.0.0.1:11434
+    - HTTP_PROXY=${HTTP_PROXY:-}
+    - HTTPS_PROXY=${HTTPS_PROXY:-}
+    - NO_PROXY=${NO_PROXY:-}
+    - http_proxy=${HTTP_PROXY:-}
+    - https_proxy=${HTTPS_PROXY:-}
+    - no_proxy=${NO_PROXY:-}
+  volumes:
+    - ${OLLAMA_HOME:-${HOME}/claude-docker/ollama}:/root/.ollama
+  restart: 'no'
+
 services:
   claude:
     image: slaweekq/claude-docker:latest
@@ -13,6 +35,11 @@ services:
       - LC_ALL=en_US.UTF-8
     env_file:
       - .env
+      # Provider profile overlay: `launcher --profile <name>` exports CLAUDE_PROFILE_ENV_FILE=<dir>/.env.<name>.local
+      # (loaded after .env, later file wins). Unset → points at a non-existent file that `required: false` skips,
+      # i.e. exactly the old behaviour. `required:` needs Docker Compose >= 2.24.0.
+      - path: ${CLAUDE_PROFILE_ENV_FILE:-.env.none}
+        required: false
     volumes:
       - ${CLAUDE_HOME}:/home/node
       - ./certs:/tmp/certs-input:ro
@@ -56,29 +83,49 @@ services:
       - ${COMFYUI_HOME}/venv:/opt/venv
     restart: 'no'
 
-  # Headroom proxy — host network, listens on localhost:8787 (see PORTS.md)
-  headroom:
-    image: ghcr.io/chopratejas/headroom:latest
-    labels:
-      - claude-docker.role=headroom
+  # Ollama — local LLM server for `launcher --profile ollama` (host network, 127.0.0.1:11434, see PORTS.md).
+  # Compose profile `ollama` = CPU; the launcher uses `ollama-gpu` automatically when Docker has the nvidia runtime.
+  # Models persist in OLLAMA_HOME (default ~/claude-docker/ollama).
+  ollama:
+    <<: *ollama-common
     profiles:
-      - headroom
+      - ollama
+
+  # Same Ollama + NVIDIA device reservation (same block as claude-gpu / comfyui). Compose profile `ollama-gpu`.
+  ollama-gpu:
+    <<: *ollama-common
+    profiles:
+      - ollama-gpu
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+  # LiteLLM router for `launcher --profile openai` — host network, 127.0.0.1:4000 (see PORTS.md).
+  # Translates Claude Code's Anthropic /v1/messages requests to OpenAI; config: ./litellm/config.yaml.
+  # Compose profile `litellm`. Reaches OpenAI through HTTP(S)_PROXY from .env; OPENAI_API_KEY / LITELLM_MASTER_KEY
+  # come from the profile overlay (.env.openai.local).
+  litellm:
+    image: ${LITELLM_IMAGE:-ghcr.io/berriai/litellm:latest}
+    labels:
+      - claude-docker.role=litellm
+    profiles:
+      - litellm
     network_mode: host
+    env_file:
+      - path: ${CLAUDE_PROFILE_ENV_FILE:-.env.none}
+        required: false
     environment:
-      - HEADROOM_HOST=0.0.0.0
       - HTTP_PROXY=${HTTP_PROXY:-}
       - HTTPS_PROXY=${HTTPS_PROXY:-}
       - NO_PROXY=${NO_PROXY:-}
       - http_proxy=${HTTP_PROXY:-}
       - https_proxy=${HTTPS_PROXY:-}
       - no_proxy=${NO_PROXY:-}
-      # Speed tuning (documented only in headroom's CHANGELOG.md, not the stable config docs —
-      # revisit these if a future headroom release changes their meaning or defaults).
-      - HEADROOM_BACKGROUND_COMPRESSION=true # forward uncompressed immediately, compress in background — biggest latency win for a single interactive session
-      - HEADROOM_TEXT_CRUSHER=true # fast deterministic compressor instead of the ModernBERT model
-      - HEADROOM_COMPRESSION_DEADLINE_MS=150 # cap worst-case compression stall per request
-      - HEADROOM_KOMPRESS_MAX_TOKENS=50000 # route oversized turns around the ML model entirely
-      - HEADROOM_COLD_START_FAST_PASS_TIMEOUT_SECONDS=5 # shrink the first-request cold-start budget (default 10s)
+    command: ["--config", "/app/config.yaml", "--host", "127.0.0.1", "--port", "4000"]
     volumes:
-      - ${HEADROOM_HOME}/.headroom:/home/nonroot/.headroom
+      - ./litellm/config.yaml:/app/config.yaml:ro
     restart: 'no'

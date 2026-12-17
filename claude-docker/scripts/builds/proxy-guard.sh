@@ -8,14 +8,27 @@
 #
 # Env knobs (all optional, can live in .env):
 #   PROXY_GUARD=off            disable the guard (off|0|false|no)
-#   PROXY_GUARD_TARGET=host    host the preflight tunnels to through the proxy (default: api.anthropic.com)
+#   PROXY_GUARD_TARGET=host    host the preflight tunnels to through the proxy (default: api.anthropic.com).
+#                              Wins over ANTHROPIC_BASE_URL (e.g. api.openai.com behind a local LiteLLM router).
 #   PROXY_GUARD_INTERVAL=5     seconds between in-session proxy checks
 #   PROXY_GUARD_FAILS=2        consecutive failed checks before the running session is killed
+#
+# Target resolution (profile/URL aware; see _pg_resolve_target):
+#   PROXY_GUARD_TARGET set                                  -> that host is guarded (active)
+#   no ANTHROPIC_BASE_URL, or a *.anthropic.com host        -> api.anthropic.com (default scenario)
+#   ANTHROPIC_BASE_URL host is loopback / NO_PROXY-covered  -> claude bypasses the proxy by design: guard inactive
+#   ANTHROPIC_BASE_URL host is external                     -> that host is guarded
+# CLAUDE_PROFILE (exported by the launcher for --profile) only changes the message prefix.
 
 PG_WATCH_PID=""
 PG_FLAG=""
+PG_TARGET=""
 
-_pg_err() { printf '\n  \033[1;31mProxy guard:\033[0m %s\n' "$*" >&2; }
+_pg_err() {
+  local tag="Proxy guard"
+  [ -n "${CLAUDE_PROFILE:-}" ] && tag="Proxy guard [profile ${CLAUDE_PROFILE}]"
+  printf '\n  \033[1;31m%s:\033[0m %s\n' "$tag" "$*" >&2
+}
 
 _pg_disabled() {
   case "${PROXY_GUARD:-on}" in off | OFF | 0 | false | FALSE | no | NO) return 0 ;; esac
@@ -30,10 +43,13 @@ _pg_proxies() {
   done | awk '!seen[$0]++'
 }
 
-# Guard applies only when at least one proxy variable is set and the guard is not switched off.
+# Guard applies only when at least one proxy variable is set, the guard is not switched off and there is
+# something to guard (see _pg_resolve_target). Sets PG_TARGET as a side effect (call it unsubshelled).
 proxy_guard_active() {
+  PG_TARGET=""
   _pg_disabled && return 1
-  [ -n "$(_pg_proxies)" ]
+  [ -n "$(_pg_proxies)" ] || return 1
+  _pg_resolve_target
 }
 
 # "host port" from a proxy URL (scheme://[user:pass@]host[:port][/…]); handles [ipv6] and '@' in passwords.
@@ -57,25 +73,85 @@ _pg_hostport() {
 # Plain TCP connect, 5 s cap.
 _pg_tcp() { timeout 5 bash -c 'exec 3<>"/dev/tcp/$0/$1"' "$1" "$2" 2>/dev/null; }
 
-# Is $1 covered by a NO_PROXY entry (exact host, .suffix / *.suffix, or "*")?
+# Is $1 covered by a NO_PROXY entry (exact host, .suffix / *.suffix, "*", or an IPv4 CIDR for IPv4 hosts)?
 _pg_no_proxy_covers() {
-  local host="$1" e
-  local IFS=','
-  for e in ${NO_PROXY:-},${no_proxy:-}; do   # both spellings: tools differ in which they honor
-    e="${e//[[:space:]]/}"; e="${e#\*}"; e="${e#.}"
+  local host="$1" e entries
+  # both spellings: tools differ in which they honor. read -a (not an unquoted expansion) so a bare "*" is not glob-expanded.
+  IFS="," read -ra entries <<< "${NO_PROXY:-},${no_proxy:-}"
+  for e in "${entries[@]}"; do
+    e="${e//[[:space:]]/}"
+    [ "$e" = "*" ] && return 0   # bare "*" = everything bypasses the proxy (must be checked before stripping the star)
+    e="${e#\*}"; e="${e#.}"
     [ -z "$e" ] && continue
-    [ "$e" = "*" ] && return 0
     [ "$host" = "$e" ] && return 0
     [[ "$host" == *".$e" ]] && return 0
   done
+  _pg_no_proxy_cidr_covers "$host" && return 0   # plain IPv4 inside an a.b.c.d/len entry
   return 1
+}
+
+# Host of a URL (scheme://[user[:pass]@]host[:port][/…]), lowercased; handles [ipv6] and '@' in passwords.
+_pg_url_host() {
+  local u="${1#*://}" host
+  u="${u##*@}"; u="${u%%/*}"
+  if [[ "$u" == \[* ]]; then host="${u%%]*}"; host="${host#[}"; else host="${u%%:*}"; fi
+  printf '%s\n' "${host,,}"
+}
+
+# Dotted IPv4 -> 32-bit integer on stdout; non-zero if $1 is not a valid IPv4 address.
+_pg_ip4_int() {
+  local a b c d
+  [[ "$1" =~ ^([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})$ ]] || return 1
+  a=$((10#${BASH_REMATCH[1]})); b=$((10#${BASH_REMATCH[2]})); c=$((10#${BASH_REMATCH[3]})); d=$((10#${BASH_REMATCH[4]}))
+  [ "$a" -le 255 ] && [ "$b" -le 255 ] && [ "$c" -le 255 ] && [ "$d" -le 255 ] || return 1
+  printf '%s\n' "$(( (a << 24) | (b << 16) | (c << 8) | d ))"
+}
+
+# Is IPv4 $1 inside any a.b.c.d/len entry of NO_PROXY/no_proxy?
+_pg_no_proxy_cidr_covers() {
+  local n e net len nn mask list="${NO_PROXY:-},${no_proxy:-}"
+  n="$(_pg_ip4_int "$1")" || return 1
+  local IFS=','
+  for e in $list; do
+    e="${e//[[:space:]]/}"
+    [[ "$e" == */* ]] || continue
+    net="${e%%/*}"; len="${e##*/}"
+    [[ "$len" =~ ^[0-9]+$ ]] && [ "$len" -le 32 ] || continue
+    nn="$(_pg_ip4_int "$net")" || continue
+    mask=$(( len == 0 ? 0 : (0xFFFFFFFF << (32 - len)) & 0xFFFFFFFF ))
+    [ $((n & mask)) -eq $((nn & mask)) ] && return 0
+  done
+  return 1
+}
+
+# Loopback / localhost: traffic to it never leaves the machine.
+_pg_is_loopback() {
+  case "$1" in localhost | *.localhost | ::1 | 0.0.0.0 | 127.*) return 0 ;; esac
+  return 1
+}
+
+# Decide what the guard protects; sets PG_TARGET. Returns 1 when claude's own traffic never uses the proxy
+# (local / NO_PROXY-covered ANTHROPIC_BASE_URL and no explicit PROXY_GUARD_TARGET): nothing to guard.
+_pg_resolve_target() {
+  PG_TARGET="api.anthropic.com"
+  if [ -n "${PROXY_GUARD_TARGET:-}" ]; then PG_TARGET="$PROXY_GUARD_TARGET"; return 0; fi
+  [ -n "${ANTHROPIC_BASE_URL:-}" ] || return 0
+  local h
+  h="$(_pg_url_host "$ANTHROPIC_BASE_URL")"
+  [ -n "$h" ] || return 0
+  case "$h" in anthropic.com | *.anthropic.com) return 0 ;; esac
+  _pg_is_loopback "$h" && return 1
+  _pg_no_proxy_covers "$h" && return 1
+  PG_TARGET="$h"
+  return 0
 }
 
 # Pre-start check. Returns 0 = safe to start; non-zero after printing why not.
 proxy_guard_preflight() {
   proxy_guard_active || return 0
 
-  local target="${PROXY_GUARD_TARGET:-api.anthropic.com}" p host port code rc
+  local target="$PG_TARGET" p host port code rc via=""
+  [ "$target" != "api.anthropic.com" ] && via=" (needed to reach $target)"
   local https_p="${HTTPS_PROXY:-${https_proxy:-}}"
 
   if [ -z "$https_p" ]; then
@@ -93,7 +169,7 @@ proxy_guard_preflight() {
   while IFS= read -r p; do
     read -r host port < <(_pg_hostport "$p")
     if [ -z "$host" ] || ! _pg_tcp "$host" "$port"; then
-      _pg_err "proxy $host:$port is unreachable — refusing to start without it (direct requests risk a ban)."
+      _pg_err "proxy $host:$port is unreachable$via — refusing to start without it (direct requests risk a ban)."
       _pg_err "Fix the proxy/network, or set PROXY_GUARD=off in .env to bypass this check."
       return 1
     fi

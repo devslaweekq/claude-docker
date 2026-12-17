@@ -12,6 +12,10 @@ on:
       - claude-docker/launcher
       - docker-compose.yml
       - .env.example
+      - .env.ollama
+      - .env.openai
+      - litellm/config.yaml
+      - claude-docker/hw-check.sh
       - package.json
       - scripts/deb/**
   workflow_dispatch:

@@ -113,13 +113,20 @@ echo "==> Installing claude-docker to $INSTALL_DIR"
 [ -d "$INSTALL_DIR/comfyui/venv" ] || mkdir -p "$INSTALL_DIR/comfyui/venv"
 [ -d "$INSTALL_DIR/comfyui/user/default/workflows" ] || \
   mkdir -p "$INSTALL_DIR/comfyui/user/default/workflows"
-[ -d "$INSTALL_DIR/headroom/.headroom" ] || mkdir -p "$INSTALL_DIR/headroom/.headroom"
+[ -d "$INSTALL_DIR/ollama" ] || mkdir -p "$INSTALL_DIR/ollama"
+[ -d "$INSTALL_DIR/litellm" ] || mkdir -p "$INSTALL_DIR/litellm"
 chmod 700 "$INSTALL_DIR"
 
 echo "==> Downloading launcher and config"
 download claude-docker/launcher "$LAUNCHER" 755
 download docker-compose.yml "$INSTALL_DIR/docker-compose.yml" 644
 download .env.example "$INSTALL_DIR/.env.example" 644
+# Provider-profile templates, LiteLLM config and the hardware check: refreshed on every install.
+# The user's own files (.env, .env.*.local) are never touched.
+download .env.ollama "$INSTALL_DIR/.env.ollama" 644
+download .env.openai "$INSTALL_DIR/.env.openai" 644
+download litellm/config.yaml "$INSTALL_DIR/litellm/config.yaml" 644
+download claude-docker/hw-check.sh "$INSTALL_DIR/hw-check.sh" 755
 
 _curl "$RAW_BASE/certs/README.md" -o "$INSTALL_DIR/certs/README.md" 2>/dev/null \
   && chmod 644 "$INSTALL_DIR/certs/README.md" || true
@@ -157,8 +164,11 @@ Next step — edit $INSTALL_DIR/.env:
   • PROJECT_DIRS             — comma-separated host folders, each mounted as /workspace/<name>
                                e.g. PROJECT_DIRS=/home/user/work,/home/user/personal
   • CLAUDE_CODE_OAUTH_TOKEN  — from \`claude setup-token\`, or leave empty to /login inside
-  • or, for a custom endpoint instead of the token: ANTHROPIC_BASE_URL plus ANTHROPIC_API_KEY
-    (or ANTHROPIC_AUTH_TOKEN) — see the commented block in .env
+
+Other providers use profiles instead of the token (copy a template, fill it in, then start with --profile):
+  • local Ollama models:  cp $INSTALL_DIR/.env.ollama $INSTALL_DIR/.env.ollama.local   →  launcher --profile ollama
+  • OpenAI via LiteLLM:   cp $INSTALL_DIR/.env.openai $INSTALL_DIR/.env.openai.local   →  launcher --profile openai
+  • not sure which local model fits your PC?  launcher --hw   (RAM / CPU / GPU check with model recommendations)
 
 Then run: ${chosen_cmd:-$LAUNCHER}
 

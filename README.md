@@ -29,11 +29,13 @@ cp .env.example .env && chmod 600 .env
 
 Full install instructions (clone, one-line install script, or Docker image only): [`INSTALL.md`](INSTALL.md). Detailed features, configuration, and troubleshooting: [`claude-docker/README.md`](claude-docker/README.md).
 
+Local models (Ollama) or OpenAI via a router: `./claude-docker/launcher --profile ollama` / `--profile openai`; hardware recommendations: `./claude-docker/launcher --hw`. See [Providers and profiles](claude-docker/README.md#providers-and-profiles).
+
 
 ## More docs
 
 - [`INSTALL.md`](INSTALL.md) — the three install methods
 - [`PORTS.md`](PORTS.md) — port reference across all services
 - [`CONTRIBUTING.md`](CONTRIBUTING.md) — contribution guidelines
-- [`claude-docker/README.md`](claude-docker/README.md) — main service docs (features, MCP servers, proxy, Windows, troubleshooting)
+- [`claude-docker/README.md`](claude-docker/README.md) — main service docs (features, providers and profiles, hardware check, MCP servers, proxy, Windows, troubleshooting)
 - [`comfyui/README.md`](comfyui/README.md) — ComfyUI service docs

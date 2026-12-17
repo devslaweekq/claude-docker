@@ -6,7 +6,7 @@
   not leak host state in by default. Anything that widens what's mounted or
   shared with the host needs a very good reason.
 - The default path (`./claude-docker/launcher`, clone-and-go) must stay frictionless.
-  Optional features (ComfyUI, Headroom, corporate proxy) are opt-in flags —
+  Optional features (ComfyUI, Ollama/LiteLLM provider profiles, corporate proxy) are opt-in flags —
   they must never complicate or slow down the default session start.
 - Three install methods (clone, install script, image-only) all need to keep
   working and stay in sync — don't fix one and silently break another.
