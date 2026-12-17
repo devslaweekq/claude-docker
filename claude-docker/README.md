@@ -374,6 +374,15 @@ Skip this if Anthropic is reachable directly from your machine.
 
 TLS certificates are picked up at container start — no image rebuild needed.
 
+### Fail-closed guard
+
+With a proxy configured, claude never falls back to a direct connection (a direct request from a blocked IP risks a ban):
+
+- **Before start** (every session, including `--exec`): the proxy must accept TCP connections and actually tunnel to `api.anthropic.com`; `HTTPS_PROXY` must be set (only `HTTP_PROXY` would leave HTTPS traffic direct); `NO_PROXY` must not cover the API host. Otherwise claude does not start and the error is printed.
+- **During a session**: the proxy is re-checked every 5 s; after 2 failed checks in a row claude is killed and the reason is printed.
+- No proxy variables = direct mode, the guard does nothing. `PROXY_GUARD=off` in `.env` disables it; `PROXY_GUARD_TARGET`, `PROXY_GUARD_INTERVAL`, `PROXY_GUARD_FAILS` tune it.
+- Not covered: a `claude` you start by hand from the "bash in container" menu entry.
+
 ---
 
 ## Troubleshooting

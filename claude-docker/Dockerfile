@@ -57,9 +57,10 @@ COPY --from=ghcr.io/astral-sh/uv:latest /uvx /usr/local/bin/uvx
 # Startup: TLS proxy certs (compose mount) → menu as node
 COPY scripts/builds/update-certs.sh /usr/local/bin/update-certs.sh
 COPY scripts/builds/ensure-claude-cli.sh /usr/local/bin/ensure-claude-cli.sh
+COPY scripts/builds/proxy-guard.sh /usr/local/bin/proxy-guard.sh
 COPY scripts/builds/menu.sh /usr/local/bin/claude-launch
 COPY scripts/builds/sessions.js /usr/local/bin/claude-sessions
-RUN chmod +x /usr/local/bin/update-certs.sh /usr/local/bin/ensure-claude-cli.sh \
+RUN chmod +x /usr/local/bin/update-certs.sh /usr/local/bin/ensure-claude-cli.sh /usr/local/bin/proxy-guard.sh \
       /usr/local/bin/claude-launch /usr/local/bin/claude-sessions
 
 # Common defaults (settings + MCP) — seeded into ~/.claude at startup (see menu.sh)

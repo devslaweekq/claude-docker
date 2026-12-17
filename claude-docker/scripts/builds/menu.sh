@@ -6,6 +6,8 @@ set -euo pipefail
 
 # shellcheck disable=SC1091
 source /usr/local/bin/ensure-claude-cli.sh
+# shellcheck disable=SC1091
+source /usr/local/bin/proxy-guard.sh
 
 WS="${WORKSPACE_DIR:-/workspace}"
 
@@ -149,12 +151,17 @@ no_projects_hint() {
 
 # full terminal reset before/after claude (RIS — no ncurses/reset dependency)
 run_claude() {
+  # fail closed: with a proxy configured, never start claude if it could go out directly
+  proxy_guard_preflight || exit 1
+  proxy_guard_watch_start
   printf '\033[3J\033[2J\033[H'
   printf '\033%%G'
-  claude "$@"
-  local rc=$?
+  local rc=0
+  claude "$@" || rc=$?
+  proxy_guard_watch_stop
   printf '\033[3J\033[2J\033[H'
   printf '\033%%G'
+  proxy_guard_report && exit 1   # proxy died mid-session: claude was killed — say why
   exit "$rc"
 }
 
@@ -399,7 +406,13 @@ run_scratch() {
 
 # --- direct launch (launcher passes target from host cwd) ---
 case "${1:-}" in
-  --exec)        shift; exec claude "$@" ;;   # passthrough: run `claude …` and exit (no menu, no screen reset)
+  --exec)        shift   # passthrough: run `claude …` and exit (no menu, no screen reset), guarded like a session
+                 proxy_guard_preflight || exit 1
+                 proxy_guard_watch_start
+                 _rc=0; claude "$@" || _rc=$?
+                 proxy_guard_watch_stop
+                 proxy_guard_report && exit 1
+                 exit "$_rc" ;;
   --scratch)     run_scratch "${2:-}" ;;
   /workspace/*)
     if [ -d "$1" ]; then

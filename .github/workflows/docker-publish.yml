@@ -14,6 +14,7 @@ on:
       - claude-docker/Dockerfile
       - claude-docker/scripts/builds/update-certs.sh
       - claude-docker/scripts/builds/ensure-claude-cli.sh
+      - claude-docker/scripts/builds/proxy-guard.sh
       - claude-docker/scripts/builds/menu.sh
       - claude-docker/scripts/builds/sessions.js
       - claude-docker/claude-defaults/**
