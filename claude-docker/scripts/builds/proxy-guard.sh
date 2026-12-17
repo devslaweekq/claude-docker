@@ -61,7 +61,7 @@ _pg_tcp() { timeout 5 bash -c 'exec 3<>"/dev/tcp/$0/$1"' "$1" "$2" 2>/dev/null; 
 _pg_no_proxy_covers() {
   local host="$1" e
   local IFS=','
-  for e in ${NO_PROXY:-${no_proxy:-}}; do
+  for e in ${NO_PROXY:-},${no_proxy:-}; do   # both spellings: tools differ in which they honor
     e="${e//[[:space:]]/}"; e="${e#\*}"; e="${e#.}"
     [ -z "$e" ] && continue
     [ "$e" = "*" ] && return 0
