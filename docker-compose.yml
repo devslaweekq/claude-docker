@@ -125,7 +125,7 @@ services:
       - http_proxy=${HTTP_PROXY:-}
       - https_proxy=${HTTPS_PROXY:-}
       - no_proxy=${NO_PROXY:-}
-    command: ["--config", "/app/config.yaml", "--host", "127.0.0.1", "--port", "4000"]
+    command: ['--config', '/app/config.yaml', '--host', '127.0.0.1', '--port', '4000']
     volumes:
       - ./litellm/config.yaml:/app/config.yaml:ro
     restart: 'no'

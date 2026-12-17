@@ -29,8 +29,9 @@ Make sure to follow these guidelines before opening an
 - Before opening an issue or a pull request, check if it already exists.
 - Pull requests for dependency bumps aren't needed —
   [Dependabot](.github/dependabot.yml) handles those automatically.
-- Run `npm run format` before opening a pull request; CI runs a format
-  check and `npm audit` on every PR.
+- Run `npm install` once after cloning: it installs a Husky pre-commit hook that formats the staged files with
+  Prettier (lint-staged), so the CI format check (`npm run format:check`, also `npm audit`) does not fail afterwards.
+  Use `npm run format` to format everything by hand.
 - If you're changing `claude-docker/Dockerfile`, `claude-docker/launcher`, or
   any `scripts/`, test all three install methods you touch (clone, install
   script, image-only) — they aren't covered by automated tests.

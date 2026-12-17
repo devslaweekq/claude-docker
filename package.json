@@ -1,6 +1,6 @@
 {
   "name": "claude-docker",
-  "version": "1.7.0",
+  "version": "1.7.1",
   "private": true,
   "description": "Isolated Claude Code in Docker",
   "license": "MIT",
@@ -18,9 +18,12 @@
     "launcher": "./claude-docker/launcher",
     "push": "bash scripts/docker/push.sh --all",
     "push:claude": "bash scripts/docker/push.sh --claude",
-    "push:comfyui": "bash scripts/docker/push.sh --comfyui"
+    "push:comfyui": "bash scripts/docker/push.sh --comfyui",
+    "prepare": "husky"
   },
   "devDependencies": {
+    "husky": "^9.1.7",
+    "lint-staged": "^17.7.0",
     "prettier": "^3.10.3",
     "prettier-plugin-packagejson": "^3.1.0",
     "prettier-plugin-sort-json": "^4.3.0"
