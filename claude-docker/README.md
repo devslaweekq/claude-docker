@@ -405,7 +405,7 @@ A provider that exposes an **Anthropic-compatible endpoint natively** needs no r
 
 ```bash
 ./claude-docker/launcher --hw                 # offline, built-in model list
-./claude-docker/launcher --hw --online        # refresh candidates from the Hugging Face API
+./claude-docker/launcher --hw --online        # ignore the built-in table, rank live Hugging Face models
 ./claude-docker/launcher --hw --ctx 65536     # plan for a 64k context
 ./claude-docker/launcher --hw --reserve-ram 8 --reserve-vram 2
 ./claude-docker/launcher --hw --json          # machine-readable output
@@ -413,7 +413,7 @@ A provider that exposes an **Anthropic-compatible endpoint natively** needs no r
 
 | Option             | Meaning                                                                                     |
 | ------------------ | ------------------------------------------------------------------------------------------- |
-| `--online`         | Refresh the candidate models from the Hugging Face API                                      |
+| `--online`         | Skip the built-in table: pick from live Hugging Face GGUF repos (exact file size, real KV)  |
 | `--ctx N`          | Context length to plan for (default: 32768; Claude Code needs a large context)              |
 | `--reserve-ram G`  | RAM (GiB) kept free for other programs; default is the larger of 6 GiB and 25% of total RAM |
 | `--reserve-vram G` | VRAM (GiB) kept free; default 1.5 GiB when the GPU also drives a display                    |

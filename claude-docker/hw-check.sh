@@ -56,8 +56,9 @@ Detects CPU / RAM / GPU / drivers / Docker GPU support and recommends local Olla
 Claude Code that fit the hardware while leaving headroom for the browser and the code editor.
 
 Options:
-  --online            query the Hugging Face API for current popular coder GGUF repos and merge
-                      them into the built-in table (falls back to the table when unreachable)
+  --online            ignore the built-in table: query the Hugging Face API for popular GGUF repos with
+                      tool-calling templates, use real Q4_K_M file sizes and KV from config.json
+                      (falls back to the built-in table when the API is unreachable)
   --ctx N             target context length in tokens for the KV-cache estimate (default 32768;
                       Claude Code needs a large context)
   --reserve-ram G     RAM to leave free for the desktop, in GiB (default: max(6, 25% of total))
@@ -373,49 +374,105 @@ ONLINE_NOTE=""
 ONLINE_ADDED=0
 declare -A DL=()
 
+# --online: the built-in table is NOT used. Candidates come straight from the Hugging Face API:
+#   1. list the most downloaded GGUF repos (plus a "coder" search) from trusted publishers;
+#   2. keep only repos whose GGUF chat template mentions tools (tool calling is possible at all),
+#      3-250B params, no uncensored/abliterated re-tunes, one repo per model family;
+#   3. for the finalists read the EXACT size of the Q4_K_M file(s) from the repo file tree and the
+#      KV-cache size from the base model's config.json (layers x kv_heads x head_dim; MLA and
+#      linear-attention models are handled; falls back to a rough per-parameter estimate).
+# Any failure falls back to the built-in table.
+# "quality" for ranking is a heuristic (total params, +15 for coder models), NOT a benchmark.
 if [ "$ONLINE" -eq 1 ]; then
   if ! have curl || ! have jq; then
     ONLINE_NOTE="--online needs curl and jq; using the built-in table"
   else
-    _any=0
-    for _term in coder gpt-oss; do
-      _url="https://huggingface.co/api/models?search=${_term}&filter=gguf&sort=downloads&direction=-1&limit=40&expand[]=gguf&expand[]=siblings&expand[]=downloads"
-      _resp="$(curl -fsS -g -m 20 "$_url" 2>/dev/null || true)"
+    HF_URL="https://huggingface.co"
+    HF_PUBLISHERS='unsloth|Qwen|bartowski|lmstudio-community|ggml-org|mistralai|google|openai|zai-org|nvidia|meta-llama|deepseek-ai'
+    _gv="$(awk -v m="$VRAM_BUDGET_MIB" 'BEGIN{printf "%.3f", m/1024}')"
+    _gr="$(awk -v m="$RAM_BUDGET_MIB" 'BEGIN{printf "%.3f", m/1024}')"
+    _raw=""
+    for _term in "" coder; do
+      _url="$HF_URL/api/models?filter=gguf&sort=downloads&direction=-1&limit=100&expand[]=gguf&expand[]=downloads&expand[]=cardData${_term:+&search=$_term}"
+      _resp="$(curl -fsS -g -m 30 "$_url" 2>/dev/null || true)"
       [ -n "$_resp" ] || continue
-      # only well-known publishers; need a Q4_K_M file; params from gguf.total
-      _tsv="$(printf '%s' "$_resp" | jq -r '
-        .[]? | select(.id | test("^(unsloth|Qwen|bartowski|lmstudio-community|ggml-org|mistralai)/"))
-        | select(.id | test("abliterated|uncensored|heretic|jailbreak|nsfw"; "i") | not)
-        | select([.siblings[]?.rfilename] | any(test("Q4_K_M")))
-        | [.id, (.downloads // 0), ((.gguf.total // 0) / 1e9)] | @tsv' 2>/dev/null || true)"
-      [ -n "$_tsv" ] || continue
-      _any=1
-      while IFS=$'\t' read -r _id _dl _pb; do
-        [ -n "$_id" ] || continue
-        DL["$_id"]="$_dl"
-        # already in the curated table? just record the download count
-        _known=0
-        for _t in "${TABLE[@]}"; do
-          IFS='|' read -r _k _dn _ot _hf _rest <<<"$_t"
-          [ "$_hf" = "$_id" ] && _known=1
-        done
-        [ "$_known" -eq 0 ] || continue
-        # skip tiny / unparsable / absurdly large entries and already-added ids
-        awk -v p="$_pb" 'BEGIN{exit !(p>=3 && p<=250)}' || continue
-        case " ${ONLINE_IDS:-} " in *" $_id "*) continue ;; esac
-        ONLINE_IDS="${ONLINE_IDS:-} $_id"
-        _act="$(printf '%s' "$_id" | sed -n 's/.*-A\([0-9.]*\)B.*/\1/p')"
-        if [ -n "$_act" ]; then _moe=1; _kvb="$(awk -v p="$_pb" 'BEGIN{printf "%d", 3400*p}')"; else _moe=0; _act="$_pb"; _kvb="$(awk -v p="$_pb" 'BEGIN{printf "%d", 8192*p}')"; fi
-        _w="$(awk -v p="$_pb" 'BEGIN{printf "%.2f", p*1e9*4.85/8/1073741824}')"
-        _q="$(awk -v p="$_pb" 'BEGIN{q=30+p; if (q>66) q=66; printf "%d", q}')"
-        CAND+=("online|${_id##*/}|hf.co/$_id:Q4_K_M|$_id|Q4_K_M|$_w|$_kvb|$_act|$_moe|$_q|From the Hugging Face API (popular GGUF, Q4_K_M file present); size/KV are rough estimates and tool calling is unverified.")
-        ONLINE_ADDED=$((ONLINE_ADDED + 1))
-      done <<<"$_tsv"
+      _raw+="$(printf '%s' "$_resp" | jq -r --arg pub "^($HF_PUBLISHERS)/" '
+        .[]? | select(.id | test($pub))
+        | select(.id | test("abliterated|uncensored|heretic|jailbreak|nsfw|unbound|uncen"; "i") | not)
+        | select(.id | test("[-_](VL|OCR|ASR|TTS)([-_]|$)|vision|embed"; "i") | not)
+        | select((.gguf.total // 0) >= 3e9 and (.gguf.total // 0) <= 250e9)
+        | select((.gguf.chat_template // "") | test("tools"))
+        | [.id, (.downloads // 0), (.gguf.total / 1e9), (.gguf.architecture // ""),
+           ((.cardData.base_model | if type == "array" then .[0] else . end) // "")] | @tsv' 2>/dev/null || true)"$'\n'
     done
-    if [ "$_any" -eq 0 ]; then
+    if [ -z "${_raw//[$'\n ']/}" ]; then
       ONLINE_NOTE="Hugging Face API unreachable or returned nothing; using the built-in table"
     else
-      ONLINE_NOTE="Hugging Face API: $ONLINE_ADDED extra repo(s) merged, download counts refreshed"
+      # one repo per family (most downloaded first), bucket by rough fit, rank by the size heuristic
+      declare -A _fam=()
+      _gpu_l=(); _part_l=(); _safe_l=()
+      while IFS=$'\t' read -r _id _dl _pb _arch _base; do
+        [ -n "$_id" ] || continue
+        _f="$(printf '%s' "${_base:-${_id##*/}}" | tr 'A-Z' 'a-z' | sed 's/-gguf$//; s/.*\///')"
+        [ -z "${_fam[$_f]:-}" ] || continue
+        _fam[$_f]=1
+        _w0="$(awk -v p="$_pb" 'BEGIN{printf "%.2f", p*1e9*4.85/8/1073741824}')"
+        _sc="$(printf '%s' "$_id" | awk -v p="$_pb" 'BEGIN{IGNORECASE=1} {s=p; if ($0 ~ /coder|code/) s+=15; if (s>100) s=100; printf "%d", s}')"
+        _row="$_sc|$_id|$_dl|$_pb|$_arch|$_base"
+        if awk -v w="$_w0" -v v="$_gv" 'BEGIN{exit !(v>0 && w*1.25<=v)}'; then _gpu_l+=("$_row")
+        elif awk -v w="$_w0" -v v="$_gv" -v r="$_gr" 'BEGIN{exit !(w*1.1<=v+r)}'; then
+          _part_l+=("$_row")
+          # comfortable fit (room for the KV cache): keeps the shortlist useful on small machines
+          if awk -v w="$_w0" -v v="$_gv" -v r="$_gr" 'BEGIN{exit !(w*1.4<=v+r)}'; then _safe_l+=("$_row"); fi
+        fi
+      done < <(printf '%s' "$_raw" | sort -t$'\t' -k2,2nr)
+      _fin=()
+      while IFS= read -r _l; do [ -n "$_l" ] && _fin+=("$_l"); done < <({ printf '%s\n' "${_gpu_l[@]+"${_gpu_l[@]}"}" | sort -t'|' -k1,1nr | head -6; printf '%s\n' "${_part_l[@]+"${_part_l[@]}"}" | sort -t'|' -k1,1nr | head -6; printf '%s\n' "${_safe_l[@]+"${_safe_l[@]}"}" | sort -t'|' -k1,1nr | head -4; } | awk '!seen[$0]++')
+      ONLINE_CAND=()
+      for _row in "${_fin[@]+"${_fin[@]}"}"; do
+        IFS='|' read -r _sc _id _dl _pb _arch _base <<<"$_row"
+        # exact size of the Q4_K_M file(s) (sharded models: sum of all shards)
+        _bytes="$(curl -fsS -m 20 "$HF_URL/api/models/$_id/tree/main?recursive=true" 2>/dev/null \
+          | jq '[.[]? | select(.type=="file" and (.path|test("Q4_K_M.*\\.gguf$")) and (.path|test("mmproj")|not)) | .size] | add // 0' 2>/dev/null || echo 0)"
+        [ "${_bytes:-0}" -gt 0 ] 2>/dev/null || continue
+        _w="$(awk -v b="$_bytes" 'BEGIN{printf "%.2f", b/1073741824}')"
+        # KV bytes/token and expert fraction from the base model's config.json
+        _kvb=0; _frac=""; _src="estimated from the parameter count"
+        if [ -n "$_base" ]; then
+          _cfg="$(curl -fsS -m 15 "$HF_URL/$_base/raw/main/config.json" 2>/dev/null || true)"
+          if [ -n "$_cfg" ]; then
+            IFS=$'\t' read -r _kvb _frac < <(printf '%s' "$_cfg" | jq -r '
+              (.text_config // .) as $c
+              | ($c.num_hidden_layers // $c.n_layer // 0) as $L
+              | (if ($c.layer_types | type) == "array" then ([$c.layer_types[] | select(. != "linear_attention")] | length) else $L end) as $LA
+              | ($c.num_attention_heads // 0) as $H
+              | ($c.num_key_value_heads // $H) as $KV
+              | ($c.head_dim // (if $H > 0 then (($c.hidden_size // 0) / $H) else 0 end)) as $D
+              | (if $c.kv_lora_rank then (2 * ($c.kv_lora_rank + ($c.qk_rope_head_dim // 0)) * $L) else ($LA * $KV * $D * 4) end | floor) as $kv
+              | (($c.num_experts // $c.num_local_experts // $c.n_routed_experts // 0) as $E
+                 | if $E > 0 then (($c.num_experts_per_tok // 1) / $E) else "" end) as $fr
+              | [$kv, $fr] | @tsv' 2>/dev/null || echo "0	") || true
+            [ "${_kvb:-0}" -gt 0 ] 2>/dev/null && _src="read from $_base config.json" || _kvb=0
+          fi
+        fi
+        _act="$(printf '%s' "$_id" | sed -n 's/.*-A\([0-9.]*\)B.*/\1/p')"
+        if [ -n "$_act" ]; then _moe=1
+        elif [ -n "$_frac" ]; then _moe=1; _act="$(awk -v p="$_pb" -v f="$_frac" 'BEGIN{printf "%.1f", p*(0.08+f)}')"
+        else _moe=0; _act="$_pb"; fi
+        if [ "$_kvb" -le 0 ]; then
+          if [ "$_moe" -eq 1 ]; then _kvb="$(awk -v p="$_pb" 'BEGIN{printf "%d", 3400*p}')"; else _kvb="$(awk -v p="$_pb" 'BEGIN{printf "%d", 8192*p}')"; fi
+        fi
+        DL["$_id"]="$_dl"
+        _nm="${_id##*/}"; _nm="${_nm%-GGUF}"
+        ONLINE_CAND+=("online|$_nm$( [ "$_moe" -eq 1 ] && echo ' (MoE)' || echo ' (dense)')|hf.co/$_id:Q4_K_M|$_id|Q4_K_M|$_w|$_kvb|$_act|$_moe|$_sc|Live from the Hugging Face API: Q4_K_M size is the real file size, KV cache $_src. A tool-calling chat template is present, but real tool-call reliability is unverified.")
+      done
+      if [ "${#ONLINE_CAND[@]}" -eq 0 ]; then
+        ONLINE_NOTE="Hugging Face API returned no usable Q4_K_M model for this hardware; using the built-in table"
+      else
+        CAND=("${ONLINE_CAND[@]}")
+        ONLINE_ADDED="${#ONLINE_CAND[@]}"
+        ONLINE_NOTE="Hugging Face API: $ONLINE_ADDED model(s) evaluated live (built-in table not used)"
+      fi
     fi
   fi
 fi
