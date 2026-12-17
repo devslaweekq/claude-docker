@@ -37,6 +37,7 @@
 #   CPU      need <= RAM budget (no usable GPU): slow, only reasonable for small/MoE models
 #
 # Test hooks (hidden, for development): HWCHECK_FAKE_RAM_MIB, HWCHECK_FAKE_VRAM_MIB,
+# HWCHECK_DUMP_CAND=1 (with --online: print the live candidate rows and exit; used to refresh TABLE),
 # HWCHECK_FAKE_GPU_NAME (replaces the detected GPU list with one NVIDIA GPU / or none when
 # HWCHECK_FAKE_VRAM_MIB=0), HWCHECK_FAKE_CORES (logical cores), HWCHECK_FAKE_DISPLAY=0|1.
 set -euo pipefail
@@ -345,29 +346,32 @@ CPU_THREADS_USABLE=$((CPU_LOGICAL - 2)); [ "$CPU_THREADS_USABLE" -ge 1 ] || CPU_
 
 # ---------------------------------------------------------------- candidate table
 # Fields: key|display|ollama tag|HF repo|quant|weights GiB|KV bytes/token (f16)|active params (B)|moe|quality|note
-# Every Ollama tag and weight size below was verified against registry.ollama.ai manifests and every
-# HF repo against huggingface.co/api/models on 2026-12-17. KV bytes/token come from each model's
-# config.json (2 x layers x kv_heads x head_dim x 2 bytes; gpt-oss and Qwen3-Coder-Next use
-# sliding-window / linear-attention layers, so their figure is a conservative upper bound or only
-# counts full-attention layers). "quality" is a curated heuristic ordering (higher = better for
-# agentic coding), NOT a benchmark score.
+# SNAPSHOT of `hw-check.sh --online` taken on 2026-12-17 (the live pipeline run for 14 hardware
+# profiles from 8 GiB RAM up to 48 GiB VRAM + 256 GiB RAM, then merged, minus roleplay/community
+# re-tunes). Weights = real Q4_K_M file size from the Hugging Face repo tree, KV bytes/token = 2 x
+# layers x kv_heads x head_dim x 2 bytes from the base model's config.json (sliding-window models
+# are counted as full attention, i.e. a conservative upper bound). "quality" is the same size
+# heuristic as --online (total params, +15 for coder models), NOT a benchmark. Tags without an
+# Ollama library entry use `hf.co/<repo>:Q4_K_M`. New models appear every month: use --online for
+# a fresh list; this table is the offline fallback and gets re-snapshotted from --online.
+# Refresh: HWCHECK_DUMP_CAND=1 HWCHECK_FAKE_VRAM_MIB=.. HWCHECK_FAKE_RAM_MIB=.. hw-check.sh --online
 TABLE=(
-'qwen3-coder-next|Qwen3-Coder-Next 80B-A3B (MoE)|qwen3-coder-next|unsloth/Qwen3-Coder-Next-GGUF|Q4_K_M|48.19|24576|3|1|90|Newest Qwen coder, built for agentic coding and tool calls; huge download and needs lots of memory.'
-'gpt-oss-120b|gpt-oss 120B (MoE, ~5B active)|gpt-oss:120b|unsloth/gpt-oss-120b-GGUF|MXFP4|60.88|73728|5.1|1|85|Native tool calling and reasoning; strong for its speed, but memory hungry.'
-'qwen3-coder-30b|Qwen3-Coder 30B-A3B (MoE)|qwen3-coder:30b|unsloth/Qwen3-Coder-30B-A3B-Instruct-GGUF|Q4_K_M|17.28|98304|3.3|1|80|Designed for agentic coding with tool calls; best general pick when it fits.'
-'glm-4.7-flash|GLM-4.7-Flash 30B (MoE)|glm-4.7-flash|unsloth/GLM-4.7-Flash-GGUF|Q4_K_M|17.71|54144|3.5|1|75|Agentic/coding oriented MoE; newer, so check tool calling in your own workflow.'
-'gpt-oss-20b|gpt-oss 20B (MoE, ~3.6B active)|gpt-oss:20b|unsloth/gpt-oss-20b-GGUF|MXFP4|12.85|49152|3.6|1|72|Native tool calling; fast MoE, a good choice for 16 GB GPUs.'
-'qwen2.5-coder-32b|Qwen2.5-Coder 32B (dense)|qwen2.5-coder:32b|Qwen/Qwen2.5-Coder-32B-Instruct-GGUF|Q4_K_M|18.49|262144|32|0|70|Strong code quality, but tool calling is less reliable than the Qwen3 family; dense, slow off-GPU.'
-'qwen3-32b|Qwen3 32B (dense)|qwen3:32b|Qwen/Qwen3-32B-GGUF|Q4_K_M|18.81|262144|32|0|68|General model with tool calling (not coder-tuned); thinking mode adds latency.'
-'qwen3-14b|Qwen3 14B (dense)|qwen3:14b|Qwen/Qwen3-14B-GGUF|Q4_K_M|8.64|163840|14|0|60|Supports tool calling; noticeably weaker than 30B+ models on multi-step edits.'
-'qwen2.5-coder-14b|Qwen2.5-Coder 14B (dense)|qwen2.5-coder:14b|Qwen/Qwen2.5-Coder-14B-Instruct-GGUF|Q4_K_M|8.37|196608|14|0|58|Good code quality; tool calling is less reliable than Qwen3.'
-'qwen3-8b|Qwen3 8B (dense)|qwen3:8b|Qwen/Qwen3-8B-GGUF|Q4_K_M|4.87|147456|8|0|50|Supports tool calling; small models often fumble long agentic tasks.'
-'qwen2.5-coder-7b|Qwen2.5-Coder 7B (dense)|qwen2.5-coder:7b|Qwen/Qwen2.5-Coder-7B-Instruct-GGUF|Q4_K_M|4.36|57344|7|0|45|Fine for small edits and questions; unreliable tool calling.'
-'qwen3-4b|Qwen3 4B (dense)|qwen3:4b|Qwen/Qwen3-4B-GGUF|Q4_K_M|2.33|147456|4|0|35|Smallest option with tool calling; expect frequent mistakes on real projects.'
-'qwen2.5-coder-3b|Qwen2.5-Coder 3B (dense)|qwen2.5-coder:3b|Qwen/Qwen2.5-Coder-3B-Instruct-GGUF|Q4_K_M|1.80|36864|3|0|25|Tiny; autocomplete-grade, not suited for agentic work.'
+'qwen3-coder-next|Qwen3-Coder-Next (MoE)|qwen3-coder-next|unsloth/Qwen3-Coder-Next-GGUF|Q4_K_M|45.20|98304|7.9|1|94|MoE: all weights must fit in memory, few active params. Has a tool-calling chat template; reliability unverified.'
+'qwen4-35b-a3b|Qwen4-35B-A3B (MoE)|hf.co/unsloth/Qwen4-35B-A3B-GGUF:Q4_K_M|unsloth/Qwen4-35B-A3B-GGUF|Q4_K_M|32.77|20480|3.0|1|56|MoE: all weights must fit in memory, few active params. Has a tool-calling chat template; reliability unverified.'
+'kwaipilot-kat-coder-v2.5-dev|Kwaipilot_KAT-Coder-V2.5-Dev (MoE)|hf.co/bartowski/Kwaipilot_KAT-Coder-V2.5-Dev-GGUF:Q4_K_M|bartowski/Kwaipilot_KAT-Coder-V2.5-Dev-GGUF|Q4_K_M|19.92|20480|3.9|1|49|MoE: all weights must fit in memory, few active params. Has a tool-calling chat template; reliability unverified.'
+'qwen3-coder-30b-a3b-instruct|Qwen3-Coder-30B-A3B-Instruct (MoE)|qwen3-coder:30b|unsloth/Qwen3-Coder-30B-A3B-Instruct-GGUF|Q4_K_M|17.28|98304|3.0|1|45|MoE: all weights must fit in memory, few active params. Has a tool-calling chat template; reliability unverified.'
+'qwen3.6-35b-a3b-mtp|Qwen3.6-35B-A3B-MTP (MoE)|hf.co/unsloth/Qwen3.6-35B-A3B-MTP-GGUF:Q4_K_M|unsloth/Qwen3.6-35B-A3B-MTP-GGUF|Q4_K_M|21.11|20480|3.0|1|35|MoE: all weights must fit in memory, few active params. Has a tool-calling chat template; reliability unverified.'
+'qwen3.8-27b|Qwen3.8-27B (dense)|hf.co/unsloth/Qwen3.8-27B-GGUF:Q4_K_M|unsloth/Qwen3.8-27B-GGUF|Q4_K_M|15.43|65536|27.3|0|27|Dense. Has a tool-calling chat template; reliability unverified.'
+'inkling-2-mini|Inkling-2-Mini (MoE)|hf.co/unsloth/Inkling-2-Mini-GGUF:Q4_K_M|unsloth/Inkling-2-Mini-GGUF|Q4_K_M|15.47|98304|3.7|1|26|MoE: all weights must fit in memory, few active params. Has a tool-calling chat template; reliability unverified.'
+'gemma-4-26b-a4b-it|gemma-4-26B-A4B-it (MoE)|hf.co/unsloth/gemma-4-26B-A4B-it-GGUF:Q4_K_M|unsloth/gemma-4-26B-A4B-it-GGUF|Q4_K_M|15.78|245760|4.0|1|25|MoE: all weights must fit in memory, few active params. Has a tool-calling chat template; reliability unverified.'
+'gemma-4-12b-it|gemma-4-12b-it (dense)|hf.co/unsloth/gemma-4-12b-it-GGUF:Q4_K_M|unsloth/gemma-4-12b-it-GGUF|Q4_K_M|6.63|393216|11.9|0|11|Dense. Has a tool-calling chat template; reliability unverified.'
+'mimo-v2.6-distill-qwen-9b|MiMo-V2.6-Distill-Qwen-9B (dense)|hf.co/bartowski/MiMo-V2.6-Distill-Qwen-9B-GGUF:Q4_K_M|bartowski/MiMo-V2.6-Distill-Qwen-9B-GGUF|Q4_K_M|5.44|32768|9.0|0|8|Dense. Has a tool-calling chat template; reliability unverified.'
+'qwen3.5-9b|Qwen3.5-9B (dense)|hf.co/unsloth/Qwen3.5-9B-GGUF:Q4_K_M|unsloth/Qwen3.5-9B-GGUF|Q4_K_M|5.29|32768|9.0|0|8|Dense. Has a tool-calling chat template; reliability unverified.'
+'nvidia-nemotron-3.5-bolt-e4b-4gb|NVIDIA-Nemotron-3.5-Bolt-E4B-4GB (dense)|hf.co/nvidia/NVIDIA-Nemotron-3.5-Bolt-E4B-4GB:Q4_K_M|nvidia/NVIDIA-Nemotron-3.5-Bolt-E4B-4GB|Q4_K_M|5.76|86016|7.5|0|7|Dense. Has a tool-calling chat template; reliability unverified.'
+'nvidia-nemotron-3.5-bolt-e2b-2gb|NVIDIA-Nemotron-3.5-Bolt-E2B-2GB (dense)|hf.co/nvidia/NVIDIA-Nemotron-3.5-Bolt-E2B-2GB:Q4_K_M|nvidia/NVIDIA-Nemotron-3.5-Bolt-E2B-2GB|Q4_K_M|3.81|35840|4.6|0|4|Dense. Has a tool-calling chat template; reliability unverified.'
+'qwen3-4b-instruct-2507|Qwen3-4B-Instruct-2507 (dense)|hf.co/unsloth/Qwen3-4B-Instruct-2507-GGUF:Q4_K_M|unsloth/Qwen3-4B-Instruct-2507-GGUF|Q4_K_M|2.33|147456|4.0|0|4|Dense. Has a tool-calling chat template; reliability unverified.'
+'qwen3.5-4b|Qwen3.5-4B (dense)|hf.co/unsloth/Qwen3.5-4B-GGUF:Q4_K_M|unsloth/Qwen3.5-4B-GGUF|Q4_K_M|2.55|32768|4.2|0|4|Dense. Has a tool-calling chat template; reliability unverified.'
 )
-# Notes on a few KV figures: Qwen3 dense KV bytes/token = 2*layers*8*128*2 (4B/8B: 36 layers = 147456,
-# 14B: 40 layers = 163840, 32B: 64 layers = 262144).
 
 CAND=("${TABLE[@]}")
 ONLINE_NOTE=""
@@ -375,7 +379,8 @@ ONLINE_ADDED=0
 declare -A DL=()
 
 # --online: the built-in table is NOT used. Candidates come straight from the Hugging Face API:
-#   1. list the most downloaded GGUF repos (plus a "coder" search) from trusted publishers;
+#   1. list the most downloaded and the currently trending (new releases) GGUF repos, plus a
+#      "coder" search, from trusted publishers;
 #   2. keep only repos whose GGUF chat template mentions tools (tool calling is possible at all),
 #      3-250B params, no uncensored/abliterated re-tunes, one repo per model family;
 #   3. for the finalists read the EXACT size of the Q4_K_M file(s) from the repo file tree and the
@@ -392,8 +397,9 @@ if [ "$ONLINE" -eq 1 ]; then
     _gv="$(awk -v m="$VRAM_BUDGET_MIB" 'BEGIN{printf "%.3f", m/1024}')"
     _gr="$(awk -v m="$RAM_BUDGET_MIB" 'BEGIN{printf "%.3f", m/1024}')"
     _raw=""
-    for _term in "" coder; do
-      _url="$HF_URL/api/models?filter=gguf&sort=downloads&direction=-1&limit=100&expand[]=gguf&expand[]=downloads&expand[]=cardData${_term:+&search=$_term}"
+    for _q in "downloads:" "downloads:coder" "trendingScore:"; do
+      _sort="${_q%%:*}"; _term="${_q#*:}"
+      _url="$HF_URL/api/models?filter=gguf&sort=$_sort&direction=-1&limit=100&expand[]=gguf&expand[]=downloads&expand[]=cardData${_term:+&search=$_term}"
       _resp="$(curl -fsS -g -m 30 "$_url" 2>/dev/null || true)"
       [ -n "$_resp" ] || continue
       _raw+="$(printf '%s' "$_resp" | jq -r --arg pub "^($HF_PUBLISHERS)/" '
@@ -417,7 +423,7 @@ if [ "$ONLINE" -eq 1 ]; then
         [ -z "${_fam[$_f]:-}" ] || continue
         _fam[$_f]=1
         _w0="$(awk -v p="$_pb" 'BEGIN{printf "%.2f", p*1e9*4.85/8/1073741824}')"
-        _sc="$(printf '%s' "$_id" | awk -v p="$_pb" 'BEGIN{IGNORECASE=1} {s=p; if ($0 ~ /coder|code/) s+=15; if (s>100) s=100; printf "%d", s}')"
+        _sc="$(printf '%s' "$_id" | awk -v p="$_pb" '{s=p; if (tolower($0) ~ /code/) s+=15; if (s>100) s=100; printf "%d", s}')"
         _row="$_sc|$_id|$_dl|$_pb|$_arch|$_base"
         if awk -v w="$_w0" -v v="$_gv" 'BEGIN{exit !(v>0 && w*1.25<=v)}'; then _gpu_l+=("$_row")
         elif awk -v w="$_w0" -v v="$_gv" -v r="$_gr" 'BEGIN{exit !(w*1.1<=v+r)}'; then
@@ -433,7 +439,9 @@ if [ "$ONLINE" -eq 1 ]; then
         IFS='|' read -r _sc _id _dl _pb _arch _base <<<"$_row"
         # exact size of the Q4_K_M file(s) (sharded models: sum of all shards)
         _bytes="$(curl -fsS -m 20 "$HF_URL/api/models/$_id/tree/main?recursive=true" 2>/dev/null \
-          | jq '[.[]? | select(.type=="file" and (.path|test("Q4_K_M.*\\.gguf$")) and (.path|test("mmproj")|not)) | .size] | add // 0' 2>/dev/null || echo 0)"
+          | jq '[.[]? | select(.type=="file" and (.path|test("Q4_K_M.*\\.gguf$")) and (.path|test("mmproj|mtp";"i")|not))]
+              | group_by(.path | sub("-[0-9]+-of-[0-9]+\\.gguf$"; ".gguf"))
+              | map({ud: (.[0].path|test("UD-")), s: (map(.size)|add)}) | sort_by(.ud, .s) | (.[0].s // 0)' 2>/dev/null || echo 0)"
         [ "${_bytes:-0}" -gt 0 ] 2>/dev/null || continue
         _w="$(awk -v b="$_bytes" 'BEGIN{printf "%.2f", b/1073741824}')"
         # KV bytes/token and expert fraction from the base model's config.json
@@ -470,6 +478,7 @@ if [ "$ONLINE" -eq 1 ]; then
         ONLINE_NOTE="Hugging Face API returned no usable Q4_K_M model for this hardware; using the built-in table"
       else
         CAND=("${ONLINE_CAND[@]}")
+        [ -z "${HWCHECK_DUMP_CAND:-}" ] || { printf "%s\n" "${ONLINE_CAND[@]}"; exit 0; }   # dev hook: dump rows for refreshing TABLE
         ONLINE_ADDED="${#ONLINE_CAND[@]}"
         ONLINE_NOTE="Hugging Face API: $ONLINE_ADDED model(s) evaluated live (built-in table not used)"
       fi
