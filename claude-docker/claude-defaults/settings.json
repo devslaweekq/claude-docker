@@ -25,7 +25,8 @@
       "source": {
         "source": "git",
         "url": "https://github.com/anthropics/claude-plugins-official.git"
-      }
+      },
+      "autoUpdate": true
     },
     "devslaweekq-skills": {
       "source": {
@@ -52,6 +53,11 @@
   "gitAttribution": true,
   "includeCoAuthoredBy": false,
   "model": "sonnet",
+  "modelSettings": {
+    "glm-5.3-flash": {
+      "effortLevel": "high"
+    }
+  },
   "permissions": {
     "allow": [
       "Read(**/.env.example)",
@@ -84,6 +90,11 @@
   },
   "skipWorkflowUsageWarning": true,
   "spinnerTipsEnabled": false,
+  "statusLine": {
+    "type": "command",
+    "command": "/home/node/.claude/statusline.sh",
+    "padding": 0
+  },
   "switchModelsOnFlag": false,
   "theme": "dark-ansi",
   "timeFormat": "24-hour",

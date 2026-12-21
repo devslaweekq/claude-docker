@@ -93,6 +93,12 @@ if [ ! -f "$HOME/.claude/CLAUDE.md" ] && [ -f "$DEF/CLAUDE.md" ]; then
   cp "$DEF/CLAUDE.md" "$HOME/.claude/CLAUDE.md"
 fi
 
+# statusline script referenced by the shipped settings.json statusLine.command — seed once, never overwrite user edits
+if [ ! -f "$HOME/.claude/statusline.sh" ] && [ -f "$DEF/statusline.sh" ]; then
+  cp "$DEF/statusline.sh" "$HOME/.claude/statusline.sh"
+  chmod +x "$HOME/.claude/statusline.sh"
+fi
+
 # slash commands: copy any shipped command not already present (never clobber user edits)
 if [ -d "$DEF/commands" ]; then
 [ -d "$HOME/.claude/commands" ] || mkdir -p "$HOME/.claude/commands"
