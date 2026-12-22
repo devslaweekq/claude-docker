@@ -13,9 +13,7 @@
   },
   "editorMode": "normal",
   "enabledPlugins": {
-    "claude-mem@thedotmack": false,
     "devslaweekq@devslaweekq-skills": true,
-    "figma@claude-plugins-official": true,
     "pymobiledevice3-device-operator@pymobiledevice3": true,
     "superpowers@claude-plugins-official": true,
     "cc-plugin-you-should-know@builtin": true
@@ -39,13 +37,6 @@
       "source": {
         "repo": "doronz88/pymobiledevice3",
         "source": "github"
-      },
-      "autoUpdate": true
-    },
-    "thedotmack": {
-      "source": {
-        "source": "git",
-        "url": "https://github.com/thedotmack/claude-mem.git"
       },
       "autoUpdate": true
     }

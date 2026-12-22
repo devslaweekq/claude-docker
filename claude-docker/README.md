@@ -436,24 +436,22 @@ The numbers are estimates: real memory use depends on quantization, the runtime 
 
 Claude Code, `git`, `gh` (GitHub CLI), `fzf`, `bun`, DB clients (`psql`, `mysql`, `redis-cli`), and these MCP servers pre-configured:
 
-| MCP server | What it connects to                                                                 |
-| ---------- | ----------------------------------------------------------------------------------- |
-| comfyui    | Local ComfyUI server at localhost:8188 (`--comfyui` flag)                           |
-| claude-mem | Session memory search — `search`, `timeline`, `get_observations` at localhost:37777 |
-| github     | GitHub (requires `GH_TOKEN`)                                                        |
-| playwright | Browser automation — runs on the host (launcher starts it), needs `node` + Chrome   |
-| context7   | Library docs (requires `CONTEXT7_API_KEY`)                                          |
-| figma      | Figma designs                                                                       |
-| atlassian  | Jira (requires `JIRA_*` vars)                                                       |
-| grafana    | Loki, Prometheus, dashboards; write tools disabled (requires `GRAFANA_*` vars)      |
-| outline    | Outline knowledge base (requires `OUTLINE_*` vars)                                  |
-| kubernetes | Kubernetes cluster (read-only)                                                      |
-| markitdown | Converts PDF, DOCX, XLSX, PPTX, HTML etc. to Markdown (`uvx markitdown-mcp`)        |
-| sentry     | Sentry error tracking                                                               |
+| MCP server | What it connects to                                                               |
+| ---------- | --------------------------------------------------------------------------------- |
+| comfyui    | Local ComfyUI server at localhost:8188 (`--comfyui` flag)                         |
+| github     | GitHub (requires `GH_TOKEN`)                                                      |
+| playwright | Browser automation — runs on the host (launcher starts it), needs `node` + Chrome |
+| context7   | Library docs (requires `CONTEXT7_API_KEY`)                                        |
+| atlassian  | Jira (requires `JIRA_*` vars)                                                     |
+| grafana    | Loki, Prometheus, dashboards; write tools disabled (requires `GRAFANA_*` vars)    |
+| outline    | Outline knowledge base (requires `OUTLINE_*` vars)                                |
+| kubernetes | Kubernetes cluster (read-only)                                                    |
+| markitdown | Converts PDF, DOCX, XLSX, PPTX, HTML etc. to Markdown (`uvx markitdown-mcp`)      |
+| sentry     | Sentry error tracking                                                             |
 
 The startup menu entry "⚙ Configure MCP servers" lists every server above with its current state (● connected, ○ off). Mark the ones to switch (Tab, or Enter on the highlighted row) and press Enter: connected servers are removed from `~/.claude.json`, the others are added. Servers you added yourself (not in the list above) are never touched.
 
-Plugins pre-installed: [superpowers](https://github.com/anthropics/claude-code-superpowers), [claude-mem](https://github.com/thedotmack/claude-mem).
+Plugins pre-installed: [superpowers](https://github.com/anthropics/claude-code-superpowers)
 
 ---
 
