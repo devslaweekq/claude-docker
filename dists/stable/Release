@@ -1,37 +1,37 @@
 Origin: claude-docker
 Label: claude-docker
 Codename: stable
-Date: Thu, 24 Dec 2026 14:45:03 UTC
+Date: Thu, 24 Dec 2026 18:52:25 UTC
 Architectures: amd64 arm64 i386
 Components: main
 Description: Claude Docker launcher apt repository
 MD5Sum:
- bf3db556a83a8f01461068bfa9e64bd9 691 main/binary-amd64/Packages
- b6a1c1ed0d802b0837c51baecf441caf 472 main/binary-amd64/Packages.gz
+ 74eb458c8ab950de17f8e2ef8f2432f9 691 main/binary-amd64/Packages
+ 8f8948ca44281b34d18112119b1ea75b 476 main/binary-amd64/Packages.gz
  66c7afe176ea07be8865490e916b1f6e 130 main/binary-amd64/Release
- bf3db556a83a8f01461068bfa9e64bd9 691 main/binary-arm64/Packages
- b6a1c1ed0d802b0837c51baecf441caf 472 main/binary-arm64/Packages.gz
+ 74eb458c8ab950de17f8e2ef8f2432f9 691 main/binary-arm64/Packages
+ 8f8948ca44281b34d18112119b1ea75b 476 main/binary-arm64/Packages.gz
  1df13dfb3c13559798123a766200d2d4 130 main/binary-arm64/Release
- bf3db556a83a8f01461068bfa9e64bd9 691 main/binary-i386/Packages
- b6a1c1ed0d802b0837c51baecf441caf 472 main/binary-i386/Packages.gz
+ 74eb458c8ab950de17f8e2ef8f2432f9 691 main/binary-i386/Packages
+ 8f8948ca44281b34d18112119b1ea75b 476 main/binary-i386/Packages.gz
  8772a8d832a5c9c9434e0050d9a753a4 129 main/binary-i386/Release
 SHA1:
- 9652c3faaf6e1f8aa1231a70dcc78374c11f11dd 691 main/binary-amd64/Packages
- 80e3aefcf34dea1b0f8bf70401fc4aed81741871 472 main/binary-amd64/Packages.gz
+ aa5276af70347c51e2ab1850a5989bd014625ed8 691 main/binary-amd64/Packages
+ 34426b9bb3bbdce9bc5c5f476ce5f12953a93b49 476 main/binary-amd64/Packages.gz
  083a98bb3087b09f4537e332432d83dc03331a1d 130 main/binary-amd64/Release
- 9652c3faaf6e1f8aa1231a70dcc78374c11f11dd 691 main/binary-arm64/Packages
- 80e3aefcf34dea1b0f8bf70401fc4aed81741871 472 main/binary-arm64/Packages.gz
+ aa5276af70347c51e2ab1850a5989bd014625ed8 691 main/binary-arm64/Packages
+ 34426b9bb3bbdce9bc5c5f476ce5f12953a93b49 476 main/binary-arm64/Packages.gz
  8ded2f96ad8a4086e8341c5a1051eac4e5b26de0 130 main/binary-arm64/Release
- 9652c3faaf6e1f8aa1231a70dcc78374c11f11dd 691 main/binary-i386/Packages
- 80e3aefcf34dea1b0f8bf70401fc4aed81741871 472 main/binary-i386/Packages.gz
+ aa5276af70347c51e2ab1850a5989bd014625ed8 691 main/binary-i386/Packages
+ 34426b9bb3bbdce9bc5c5f476ce5f12953a93b49 476 main/binary-i386/Packages.gz
  036d77245284551e72734c4ef815331ca820fabb 129 main/binary-i386/Release
 SHA256:
- 3a0be514681426d227e639a658551aebb66b071e28c019076bcae6b8b67b61b9 691 main/binary-amd64/Packages
- 88c0adf8ada45cf0cdefea0bb5a8cc5bc4efd54ab1b355f3344e62112c67aa61 472 main/binary-amd64/Packages.gz
+ 58f3f7a9b6c5d0a2132614e08ce227fd9d2ba2962b6322dc26b63b8bc0a31b38 691 main/binary-amd64/Packages
+ 803a629d268d59c52c2ca18f4bffab50584c6de07304d045cada570e263a6f84 476 main/binary-amd64/Packages.gz
  dc6dcd63c9b799da753d82b8013b3bd9c79220a4917b864b0df7e97cd04db476 130 main/binary-amd64/Release
- 3a0be514681426d227e639a658551aebb66b071e28c019076bcae6b8b67b61b9 691 main/binary-arm64/Packages
- 88c0adf8ada45cf0cdefea0bb5a8cc5bc4efd54ab1b355f3344e62112c67aa61 472 main/binary-arm64/Packages.gz
+ 58f3f7a9b6c5d0a2132614e08ce227fd9d2ba2962b6322dc26b63b8bc0a31b38 691 main/binary-arm64/Packages
+ 803a629d268d59c52c2ca18f4bffab50584c6de07304d045cada570e263a6f84 476 main/binary-arm64/Packages.gz
  f1be64d52513b6dbb6ae4eedee46922bbadadec8d7906bb8e0a173fcd153bb76 130 main/binary-arm64/Release
- 3a0be514681426d227e639a658551aebb66b071e28c019076bcae6b8b67b61b9 691 main/binary-i386/Packages
- 88c0adf8ada45cf0cdefea0bb5a8cc5bc4efd54ab1b355f3344e62112c67aa61 472 main/binary-i386/Packages.gz
+ 58f3f7a9b6c5d0a2132614e08ce227fd9d2ba2962b6322dc26b63b8bc0a31b38 691 main/binary-i386/Packages
+ 803a629d268d59c52c2ca18f4bffab50584c6de07304d045cada570e263a6f84 476 main/binary-i386/Packages.gz
  3a9b78f832ac8d878efec28a8a7cc4684ce809061d406cf222b4243a675166d0 129 main/binary-i386/Release
