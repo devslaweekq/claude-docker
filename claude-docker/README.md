@@ -11,7 +11,7 @@ Run [Claude Code](https://docs.anthropic.com/en/docs/claude-code) in an isolated
 ## Features
 
 - 🗂️ **Persistent sessions with resume** — an fzf menu over `/workspace` subdirectories, newest first, with a picker for scratch sessions and bash.
-- 🔌 **MCP servers pre-configured** — GitHub, Context7, Jira/Atlassian, Grafana, Outline, Sentry, Playwright, Kubernetes, Yandex Cloud, and [ComfyUI](#comfyui--ai-image-generation) ready out of the box.
+- 🔌 **MCP servers pre-configured** — GitHub, Context7, Jira/Atlassian, Grafana, Outline, Playwright, Kubernetes, Yandex Cloud, and [ComfyUI](#comfyui--ai-image-generation) ready out of the box.
 - 🎨 **Optional GPU image generation** — `--comfyui` starts a thin, self-installing ComfyUI container alongside the session; Claude generates images directly via MCP.
 - 🧠 **Provider profiles** — `--profile ollama` runs a local model, `--profile openai` routes through LiteLLM; `--hw` recommends models for your hardware. See [Providers and profiles](#providers-and-profiles).
 - 🌐 **Corporate proxy support** — `HTTP_PROXY`/`HTTPS_PROXY` and self-signed TLS CA passthrough, for locked-down networks.
@@ -327,6 +327,7 @@ Create a profile file by copying its template; secrets stay out of git:
 
 ```bash
 cp .env.ollama .env.ollama.local && chmod 600 .env.ollama.local
+cp .env.openai .env.openai.local && chmod 600 .env.openai.local
 ```
 
 If you select a profile whose `.local` file is missing, the launcher stops and prints this `cp` hint.
@@ -447,7 +448,6 @@ Claude Code, `git`, `gh` (GitHub CLI), `fzf`, `bun`, DB clients (`psql`, `mysql`
 | outline    | Outline knowledge base (requires `OUTLINE_*` vars)                                |
 | kubernetes | Kubernetes cluster (read-only)                                                    |
 | markitdown | Converts PDF, DOCX, XLSX, PPTX, HTML etc. to Markdown (`uvx markitdown-mcp`)      |
-| sentry     | Sentry error tracking                                                             |
 
 The startup menu entry "⚙ Configure MCP servers" lists every server above with its current state (● connected, ○ off). Mark the ones to switch (Tab, or Enter on the highlighted row) and press Enter: connected servers are removed from `~/.claude.json`, the others are added. Servers you added yourself (not in the list above) are never touched.
 
@@ -548,17 +548,17 @@ Feel free to [open an issue](https://github.com/devslaweekq/claude-docker/issues
 
 ```bash
 # Build locally (--load into local daemon)
-npm run build:claude    # claude-docker image
-npm run build:comfyui   # comfyui image
-npm run build           # both
+npm run build:claude  # claude-docker image
+npm run build:comfyui # comfyui image
+npm run build         # both
 
 # Build and push to Docker Hub
-npm run push:claude     # slaweekq/claude-docker:latest
-npm run push:comfyui    # slaweekq/comfyui:latest
-npm run push            # both
+npm run push:claude   # slaweekq/claude-docker:latest
+npm run push:comfyui  # slaweekq/comfyui:latest
+npm run push          # both
 
-npm run build:deb       # build .deb package
-npm run launcher        # ./claude-docker/launcher
+npm run build:deb     # build .deb package
+npm run launcher      # ./claude-docker/launcher
 ```
 
 Run these from the repo root. See [`scripts/docker/build.sh`](../scripts/docker/build.sh) and [`scripts/docker/push.sh`](../scripts/docker/push.sh).

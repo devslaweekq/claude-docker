@@ -1,5 +1,6 @@
 # Secrets and runtime state — do not commit
 .env
+.env.*.local
 certs/*.crt
 certs/*.key
 

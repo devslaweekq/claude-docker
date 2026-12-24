@@ -22,6 +22,7 @@ claude.ico
 
 dist
 build
+superpowers
 
 # Provider profile overlays (copies of .env.ollama / .env.openai) and local model data
 .env.*.local
