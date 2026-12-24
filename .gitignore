@@ -27,3 +27,7 @@ superpowers
 # Provider profile overlays (copies of .env.ollama / .env.openai) and local model data
 .env.*.local
 ollama/
+
+# Local dependency tree and scratch space (never shipped)
+node_modules/
+tmp/

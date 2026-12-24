@@ -1,24 +1,31 @@
 #!/usr/bin/env bash
 # Fail-closed proxy guard. Sourced by menu.sh (functions only — no `set` changes, nothing runs on source).
 #
-# Why: when HTTP_PROXY/HTTPS_PROXY are configured, the proxy is what keeps Claude's traffic off the host's
+# Why: when HTTP_PROXY/HTTPS_PROXY are configured, the proxy is what keeps the agent's traffic off the host's
 # direct (blockable) egress IP. If the proxy is down, or the proxy vars are incomplete, requests can go out
-# directly and risk an account ban. So with a proxy configured we refuse to start claude, and kill a running
+# directly and risk an account ban. So with a proxy configured we refuse to start the agent, and kill a running
 # one, instead of letting it carry on without the proxy. No proxy configured = direct mode, guard is a no-op.
+#
+# Agent knobs — set by the agent's own menu.sh before sourcing this file (see scripts/claude/menu.sh):
+#   AGENT_NAME          the agent, as the messages below name it ("Claude")
+#   AGENT_API_HOST      the agent's own API host, the default target (api.anthropic.com)
+#   AGENT_API_DOMAIN    a base-URL host under it counts as the agent's own API (anthropic.com)
+#   AGENT_BASE_URL_VAR  env var holding the agent's custom endpoint (ANTHROPIC_BASE_URL)
+#   AGENT_PROFILE_VAR   env var holding the active profile — message prefix only (CLAUDE_PROFILE)
 #
 # Env knobs (all optional, can live in .env):
 #   PROXY_GUARD=off            disable the guard (off|0|false|no)
-#   PROXY_GUARD_TARGET=host    host the preflight tunnels to through the proxy (default: api.anthropic.com).
-#                              Wins over ANTHROPIC_BASE_URL (e.g. api.openai.com behind a local LiteLLM router).
+#   PROXY_GUARD_TARGET=host    host the preflight tunnels to through the proxy (default: AGENT_API_HOST).
+#                              Wins over the agent's base-URL env (e.g. api.openai.com behind a local LiteLLM router).
 #   PROXY_GUARD_INTERVAL=5     seconds between in-session proxy checks
 #   PROXY_GUARD_FAILS=2        consecutive failed checks before the running session is killed
 #
 # Target resolution (profile/URL aware; see _pg_resolve_target):
 #   PROXY_GUARD_TARGET set                                  -> that host is guarded (active)
-#   no ANTHROPIC_BASE_URL, or a *.anthropic.com host        -> api.anthropic.com (default scenario)
-#   ANTHROPIC_BASE_URL host is loopback / NO_PROXY-covered  -> claude bypasses the proxy by design: guard inactive
-#   ANTHROPIC_BASE_URL host is external                     -> that host is guarded
-# CLAUDE_PROFILE (exported by the launcher for --profile) only changes the message prefix.
+#   no base URL, or a host under the agent's own domain     -> the agent's API host (default scenario)
+#   base-URL host is loopback / NO_PROXY-covered            -> the agent bypasses the proxy by design: guard inactive
+#   base-URL host is external                               -> that host is guarded
+# The profile env (AGENT_PROFILE_VAR, exported by the launcher for --profile) only changes the message prefix.
 
 PG_WATCH_PID=""
 PG_FLAG=""
@@ -26,7 +33,7 @@ PG_TARGET=""
 
 _pg_err() {
   local tag="Proxy guard"
-  [ -n "${CLAUDE_PROFILE:-}" ] && tag="Proxy guard [profile ${CLAUDE_PROFILE}]"
+  [ -n "${!AGENT_PROFILE_VAR:-}" ] && tag="Proxy guard [profile ${!AGENT_PROFILE_VAR}]"
   printf '\n  \033[1;31m%s:\033[0m %s\n' "$tag" "$*" >&2
 }
 
@@ -130,16 +137,16 @@ _pg_is_loopback() {
   return 1
 }
 
-# Decide what the guard protects; sets PG_TARGET. Returns 1 when claude's own traffic never uses the proxy
-# (local / NO_PROXY-covered ANTHROPIC_BASE_URL and no explicit PROXY_GUARD_TARGET): nothing to guard.
+# Decide what the guard protects; sets PG_TARGET. Returns 1 when the agent's own traffic never uses the proxy
+# (local / NO_PROXY-covered base URL and no explicit PROXY_GUARD_TARGET): nothing to guard.
 _pg_resolve_target() {
-  PG_TARGET="api.anthropic.com"
+  PG_TARGET="$AGENT_API_HOST"
   if [ -n "${PROXY_GUARD_TARGET:-}" ]; then PG_TARGET="$PROXY_GUARD_TARGET"; return 0; fi
-  [ -n "${ANTHROPIC_BASE_URL:-}" ] || return 0
+  [ -n "${!AGENT_BASE_URL_VAR:-}" ] || return 0
   local h
-  h="$(_pg_url_host "$ANTHROPIC_BASE_URL")"
+  h="$(_pg_url_host "${!AGENT_BASE_URL_VAR}")"
   [ -n "$h" ] || return 0
-  case "$h" in anthropic.com | *.anthropic.com) return 0 ;; esac
+  case "$h" in "$AGENT_API_DOMAIN" | *."$AGENT_API_DOMAIN") return 0 ;; esac
   _pg_is_loopback "$h" && return 1
   _pg_no_proxy_covers "$h" && return 1
   PG_TARGET="$h"
@@ -151,17 +158,17 @@ proxy_guard_preflight() {
   proxy_guard_active || return 0
 
   local target="$PG_TARGET" p host port code rc via=""
-  [ "$target" != "api.anthropic.com" ] && via=" (needed to reach $target)"
+  [ "$target" != "$AGENT_API_HOST" ] && via=" (needed to reach $target)"
   local https_p="${HTTPS_PROXY:-${https_proxy:-}}"
 
   if [ -z "$https_p" ]; then
-    _pg_err "HTTP_PROXY is set but HTTPS_PROXY is not — Claude's HTTPS traffic would go out DIRECT."
+    _pg_err "HTTP_PROXY is set but HTTPS_PROXY is not — ${AGENT_NAME}'s HTTPS traffic would go out DIRECT."
     _pg_err "Set HTTPS_PROXY in .env (or remove HTTP_PROXY for direct mode). Not starting."
     return 1
   fi
 
   if _pg_no_proxy_covers "$target"; then
-    _pg_err "NO_PROXY covers $target — Claude's traffic would bypass the proxy and go out DIRECT."
+    _pg_err "NO_PROXY covers $target — ${AGENT_NAME}'s traffic would bypass the proxy and go out DIRECT."
     _pg_err "Remove it from NO_PROXY/no_proxy in .env. Not starting."
     return 1
   fi
@@ -202,7 +209,7 @@ _pg_children_of() {
   done
 }
 
-# Start the in-session watcher: if the proxy stops accepting connections, kill the running claude
+# Start the in-session watcher: if the proxy stops accepting connections, kill the running agent
 # (this shell's child) and leave the reason in a flag file for proxy_guard_report.
 proxy_guard_watch_start() {
   PG_WATCH_PID=""; PG_FLAG=""

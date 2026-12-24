@@ -2,9 +2,9 @@
 # Build Docker images locally (--load) and write cache to registry.
 #
 # Usage:
-#   bash scripts/docker/build.sh --claude    # build slaweekq/claude-docker:latest (local)
-#   bash scripts/docker/build.sh --comfyui   # build slaweekq/comfyui:latest (local)
-#   bash scripts/docker/build.sh --all       # build both
+#   bash scripts/docker/build.sh --claude  # build slaweekq/claude-docker:latest (local)
+#   bash scripts/docker/build.sh --comfyui # build slaweekq/comfyui:latest (local)
+#   bash scripts/docker/build.sh --all     # build both
 #
 # CI (GitHub Actions): set DOCKER_USERNAME env var; login is done by the workflow.
 

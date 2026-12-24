@@ -5,7 +5,9 @@
 *
 
 !scripts/
-!scripts/builds/
-!scripts/builds/**
+!scripts/common/
+!scripts/common/**
+!scripts/claude/
+!scripts/claude/**
 !claude-defaults/
 !claude-defaults/**

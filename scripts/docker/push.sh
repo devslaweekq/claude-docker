@@ -3,9 +3,9 @@
 # Run build.sh first to build and load the image.
 #
 # Usage:
-#   bash scripts/docker/push.sh --claude    # push slaweekq/claude-docker:latest
-#   bash scripts/docker/push.sh --comfyui   # push slaweekq/comfyui:latest
-#   bash scripts/docker/push.sh --all       # push both
+#   bash scripts/docker/push.sh --claude  # push slaweekq/claude-docker:latest
+#   bash scripts/docker/push.sh --comfyui # push slaweekq/comfyui:latest
+#   bash scripts/docker/push.sh --all     # push both
 #
 # Local: log in first:
 #   echo YOUR_DOCKER_PASS | docker login -u YOUR_DOCKER_USERNAME --password-stdin

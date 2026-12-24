@@ -28,7 +28,7 @@ Anti-goal: anything that weakens isolation (e.g. running `claude` on the host, o
 
 ## 2. What the launcher does today (to be reimplemented)
 
-Source of truth: `claude-docker/launcher`, `docker-compose.yml`, `claude-docker/scripts/builds/{menu.sh,sessions.js}`,
+Source of truth: `claude-docker/launcher`, `docker-compose.yml`, `claude-docker/scripts/claude/{menu.sh,sessions.js}`,
 `.env.example`, `claude-docker/claude-defaults/`.
 
 | Capability                   | Today                                                                                                                                    | Extension equivalent                                         |

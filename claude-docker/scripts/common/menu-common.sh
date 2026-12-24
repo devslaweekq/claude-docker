@@ -1,135 +1,49 @@
 #!/usr/bin/env bash
-# Container startup menu: banner + fzf picker (type to filter, ↑↓ to select, Enter)
-# over /workspace subdirs (newest first) + scratch / new folder / bash.
-# Falls back to numeric menu (read) when fzf is unavailable.
-set -euo pipefail
+# The menu of a session agent without the agent itself: everything that is the same for every agent in the
+# image. Sourced by the agent's menu.sh (scripts/claude/, …) right after proxy-guard.sh.
+# Functions only — no `set` changes, nothing runs on source: the agent's menu.sh calls menu_init, then menu_main.
+#
+# From the agent's menu.sh it needs (see scripts/claude/menu.sh and README.md next to this file):
+#   MENU_TITLE, MENU_SUBTITLE   header box texts (31 chars max — the box is 32 wide)
+#   AGENT_NAME                  the agent, as the numeric menu names it ("Run claude in …")
+#   SESSIONS_BIN                session lister: TSV "id<TAB>label", `--preview <dir> <id>`, `--delete <dir> <id…>`
+#   DEF                         dir with the shipped defaults; its mcp.json lists the MCP servers
+#   MCP_CONF_FILE               marker: exists once the first-run MCP screen was shown
+#   agent_run "$@" …            runs the agent's CLI: no args — new session, --resume [id] — resume
+#   mcp_connected_servers       prints the shipped servers that are connected now
+#   mcp_apply <add> <remove>    connects / disconnects shipped servers (array names, see mcp_select_and_apply)
 
-# shellcheck disable=SC1091
-source /usr/local/bin/ensure-claude-cli.sh
-# shellcheck disable=SC1091
-source /usr/local/bin/proxy-guard.sh
+# Workspace, proxy vars, menu texts and colors — the agent's menu.sh calls it once, before anything else here.
+menu_init() {
+  WS="${WORKSPACE_DIR:-/workspace}"
 
-WS="${WORKSPACE_DIR:-/workspace}"
-
-# empty proxy vars from .env must not override direct mode
-for _p in HTTP_PROXY HTTPS_PROXY http_proxy https_proxy; do
-  [ -z "${!_p:-}" ] && unset "$_p"
-done
-
-# --- seed shared defaults: settings (once), mcpServers (sync from repo) ---
-DEF="${CLAUDE_DEFAULTS:-/opt/claude-defaults}"
-[ -d "$HOME/.claude" ] || mkdir -p "$HOME/.claude"
-
-# Plugin marketplaces clone via git@github.com — container has no SSH keys; use HTTPS.
-if ! git config --global --get-all url.https://github.com/.insteadof 2>/dev/null \
-     | grep -qF 'git@github.com:'; then
-  git config --global url."https://github.com/".insteadOf "git@github.com:"
-fi
-
-if [ -f "$DEF/settings.json" ]; then
-  if [ ! -f "$HOME/.claude/settings.json" ]; then
-    cp "$DEF/settings.json" "$HOME/.claude/settings.json"
-  else
-    # Existing users never get any key they already have touched or overwritten — but
-    # any key that's new in the shipped defaults (a whole top-level setting, or a key
-    # nested inside one that already partially exists, e.g. a new hooks.* event) gets
-    # filled in automatically. `defaults * user` is jq's recursive merge with the right
-    # side winning on any conflict: wherever the user's file already defines a key (at
-    # any depth), that value is kept untouched; only genuinely missing keys are pulled
-    # in from defaults. This is the general mechanism for every future settings.json
-    # addition, not something hardcoded per key.
-    _settings_tmp="$(mktemp)"
-    if jq -s '.[0] * .[1]' "$DEF/settings.json" "$HOME/.claude/settings.json" > "$_settings_tmp" \
-        2>/dev/null && [ -s "$_settings_tmp" ] && jq -e . "$_settings_tmp" >/dev/null 2>&1; then
-      mv "$_settings_tmp" "$HOME/.claude/settings.json"
-    else
-      rm -f "$_settings_tmp"
-    fi
-    unset _settings_tmp
-  fi
-fi
-
-# Playwright MCP moved from an in-container stdio server (no browser in the image → always failed) to an HTTP
-# server the host launcher starts. Migrate only the untouched old shipped entry; customized entries stay as-is.
-if [ -f "$HOME/.claude.json" ] && [ -f "$DEF/mcp.json" ]; then
-  _pw_tmp="$(mktemp)"
-  if jq --slurpfile d "$DEF/mcp.json" \
-       'if (.mcpServers.playwright.command? == "npx")
-           and ((.mcpServers.playwright.args // []) | (. == ["-y","@playwright/mcp@latest"]
-                or . == ["-y","@playwright/mcp@latest","--headless","--no-sandbox"]))
-        then .mcpServers.playwright = $d[0].mcpServers.playwright else . end' \
-       "$HOME/.claude.json" > "$_pw_tmp" 2>/dev/null && [ -s "$_pw_tmp" ]; then
-    mv "$_pw_tmp" "$HOME/.claude.json"
-  else
-    rm -f "$_pw_tmp"
-  fi
-  unset _pw_tmp
-fi
-
-# Default-on MCP servers: connected automatically (also for existing installs after an update), once per
-# server — the name is recorded in $MCP_DEFAULT_ON_FILE, so switching one off in the MCP menu sticks.
-MCP_DEFAULT_ON_FILE="$HOME/.claude-docker-mcp-default-on"
-MCP_DEFAULT_ON=(playwright markitdown)
-if [ -f "$DEF/mcp.json" ]; then
-  for _s in "${MCP_DEFAULT_ON[@]}"; do
-    grep -qxF "$_s" "$MCP_DEFAULT_ON_FILE" 2>/dev/null && continue
-    [ -f "$HOME/.claude.json" ] || echo '{}' > "$HOME/.claude.json"
-    _mcp_tmp="$(mktemp)"
-    if jq --slurpfile d "$DEF/mcp.json" --arg s "$_s" \
-         'if (.mcpServers // {} | has($s)) or ($d[0].mcpServers | has($s) | not) then .
-          else .mcpServers = ((.mcpServers // {}) + {($s): $d[0].mcpServers[$s]}) end' \
-         "$HOME/.claude.json" > "$_mcp_tmp" 2>/dev/null && [ -s "$_mcp_tmp" ]; then
-      mv "$_mcp_tmp" "$HOME/.claude.json"
-      echo "$_s" >> "$MCP_DEFAULT_ON_FILE"
-    else
-      rm -f "$_mcp_tmp"
-    fi
+  # empty proxy vars from .env must not override direct mode
+  for _p in HTTP_PROXY HTTPS_PROXY http_proxy https_proxy; do
+    [ -z "${!_p:-}" ] && unset "$_p"
   done
-  unset _s _mcp_tmp
-fi
 
-# user-level CLAUDE.md (standing rules across all projects) — seed once, never overwrite user edits
-if [ ! -f "$HOME/.claude/CLAUDE.md" ] && [ -f "$DEF/CLAUDE.md" ]; then
-  cp "$DEF/CLAUDE.md" "$HOME/.claude/CLAUDE.md"
-fi
+  # workspace subdirs, newest (by mtime) first
+  mapfile -t dirs < <(find "$WS" -mindepth 1 -maxdepth 1 -type d ! -name '.*' -printf '%T@\t%p\n' 2>/dev/null | sort -rn | cut -f2-)
 
-# statusline script referenced by the shipped settings.json statusLine.command — seed once, never overwrite user edits
-if [ ! -f "$HOME/.claude/statusline.sh" ] && [ -f "$DEF/statusline.sh" ]; then
-  cp "$DEF/statusline.sh" "$HOME/.claude/statusline.sh"
-  chmod +x "$HOME/.claude/statusline.sh"
-fi
+  SCRATCH="•  Temporary session (scratch, not saved)"
+  NEWDIR="•  Create new folder in /workspace…"
+  MCPCONF="⚙  Configure MCP servers"
+  BASHC="•  bash in container"
+  SCRATCH_DIR="$HOME/scratch"
 
-# slash commands: copy any shipped command not already present (never clobber user edits)
-if [ -d "$DEF/commands" ]; then
-[ -d "$HOME/.claude/commands" ] || mkdir -p "$HOME/.claude/commands"
-  cp -n "$DEF/commands/"*.md "$HOME/.claude/commands/" 2>/dev/null || true
-fi
+  O=$'\033[38;5;208m'; B=$'\033[1m'; D=$'\033[2m'; R=$'\033[0m'   # orange / bold / dim / reset
 
-# OAuth token or API key/auth token in .env: skip first-run login wizard (Claude Code ignores env credentials in onboarding)
-if [ -n "${CLAUDE_CODE_OAUTH_TOKEN:-}" ] || [ -n "${ANTHROPIC_API_KEY:-}" ] || [ -n "${ANTHROPIC_AUTH_TOKEN:-}" ]; then
-  [ -f "$HOME/.claude.json" ] || echo '{}' > "$HOME/.claude.json"
-  tmp="$(mktemp)"
-  jq '.hasCompletedOnboarding = true' "$HOME/.claude.json" > "$tmp" && mv "$tmp" "$HOME/.claude.json"
-fi
+  NEWSESS="__NEW__"      # special id for the "new session" row in the unified list
+  CLEANUP="__CLEANUP__"  # special id for the "clean up old sessions" row
+}
 
-# workspace subdirs, newest (by mtime) first
-mapfile -t dirs < <(find "$WS" -mindepth 1 -maxdepth 1 -type d ! -name '.*' -printf '%T@\t%p\n' 2>/dev/null | sort -rn | cut -f2-)
-
-SCRATCH="•  Temporary session (scratch, not saved)"
-NEWDIR="•  Create new folder in /workspace…"
-MCPCONF="⚙  Configure MCP servers"
-BASHC="•  bash in container"
-SCRATCH_DIR="$HOME/scratch"
-MCP_CONF_FILE="$HOME/.claude-docker-mcp-configured"
-
-O=$'\033[38;5;208m'; B=$'\033[1m'; D=$'\033[2m'; R=$'\033[0m'   # orange / bold / dim / reset
-
+# Header box; the texts come from the agent (MENU_TITLE / MENU_SUBTITLE, 31 chars max — the box is 32 wide).
 print_header() {
   printf '\033[3J\033[2J\033[H'
   printf '\033%%G'
   printf '   %s╭────────────────────────────────╮%s\n' "$O" "$R"
-  printf '   %s│ %sClaude Docker%s                  │%s\n' "$O" "$B" "$O" "$R"
-  printf '   %s│ %sisolated Claude Code in Docker%s%s │%s\n' "$O" "$D" "$R" "$O" "$R"
+  printf '   %s│ %s%s%s%*s│%s\n' "$O" "$B" "$MENU_TITLE" "$O" "$((31 - ${#MENU_TITLE}))" '' "$R"
+  printf '   %s│ %s%s%s%s%*s│%s\n' "$O" "$D" "$MENU_SUBTITLE" "$R" "$O" "$((31 - ${#MENU_SUBTITLE}))" '' "$R"
   printf '   %s│ %st.me/slaweekq%s%s                  │%s\n' "$O" "$D" "$R" "$O" "$R"
   printf '   %s╰────────────────────────────────╯%s\n\n' "$O" "$R"
 }
@@ -141,19 +55,19 @@ no_projects_hint() {
   printf '   %sScratch and bash still work below.%s\n\n' "$D" "$R"
 }
 
-# full terminal reset before/after claude (RIS — no ncurses/reset dependency)
-run_claude() {
-  # fail closed: with a proxy configured, never start claude if it could go out directly
+# full terminal reset before/after the agent (RIS — no ncurses/reset dependency)
+run_agent() {
+  # fail closed: with a proxy configured, never start the agent if it could go out directly
   proxy_guard_preflight || exit 1
   proxy_guard_watch_start
   printf '\033[3J\033[2J\033[H'
   printf '\033%%G'
   local rc=0
-  claude "$@" || rc=$?
+  agent_run "$@" || rc=$?
   proxy_guard_watch_stop
   printf '\033[3J\033[2J\033[H'
   printf '\033%%G'
-  proxy_guard_report && exit 1   # proxy died mid-session: claude was killed — say why
+  proxy_guard_report && exit 1   # proxy died mid-session: the agent was killed — say why
   exit "$rc"
 }
 
@@ -174,26 +88,15 @@ make_new_dir() {
   fi
   [ -d "$WS/$name" ] || mkdir -p "$WS/$name"
   cd "$WS/$name"
-  run_claude
+  run_agent
 }
-
-SESSIONS_BIN="${CLAUDE_SESSIONS_BIN:-claude-sessions}"
-NEWSESS="__NEW__"      # special id for the "new session" row in the unified list
-CLEANUP="__CLEANUP__"  # special id for the "clean up old sessions" row
 
 # --- MCP server selection ---
-
-# Servers from the shipped mcp.json that are currently present in ~/.claude.json (user scope)
-mcp_connected_servers() {
-  [ -f "$HOME/.claude.json" ] || return 0
-  jq -r --slurpfile d "$DEF/mcp.json" \
-     '((.mcpServers // {}) | keys) as $have | $d[0].mcpServers | keys | sort[] | select(IN($have[]))' \
-     "$HOME/.claude.json" 2>/dev/null || true
-}
+# (the agent's side of it: mcp_connected_servers and mcp_apply)
 
 # Show fzf/numeric UI listing every shipped server with its current state (● connected, ○ off).
 # Servers picked in the UI are switched to the opposite state: connected ones are removed from
-# ~/.claude.json, the others are added from the shipped mcp.json. Servers that are not in the
+# the agent's MCP config, the others are added from the shipped mcp.json. Servers that are not in the
 # shipped mcp.json are never touched.
 mcp_select_and_apply() {
   local mcp_file="$DEF/mcp.json"
@@ -255,17 +158,7 @@ mcp_select_and_apply() {
   done
 
   if [ ${#to_add[@]} -gt 0 ] || [ ${#to_remove[@]} -gt 0 ]; then
-    [ -f "$HOME/.claude.json" ] || echo '{}' > "$HOME/.claude.json"
-    local add_json rm_json tmp
-    add_json="$(jq -cn '$ARGS.positional' --args "${to_add[@]}")"
-    rm_json="$(jq -cn '$ARGS.positional' --args "${to_remove[@]}")"
-    tmp="$(mktemp)"
-    jq --slurpfile d "$mcp_file" \
-       --argjson add "$add_json" \
-       --argjson rm "$rm_json" \
-       '.mcpServers = ((.mcpServers // {}) | with_entries(select(.key | IN($rm[]) | not)))
-        | .mcpServers = (($d[0].mcpServers | with_entries(select(.key | IN($add[])))) + .mcpServers)' \
-       "$HOME/.claude.json" > "$tmp" && mv "$tmp" "$HOME/.claude.json"
+    mcp_apply to_add to_remove
     if [ ${#to_add[@]} -gt 0 ]; then printf '\n  Connected MCP servers: %s\n' "${to_add[*]}"; fi
     if [ ${#to_remove[@]} -gt 0 ]; then printf '\n  Disconnected MCP servers: %s\n' "${to_remove[*]}"; fi
   else
@@ -344,9 +237,9 @@ start_in_dir() {
     [ "$back_on_esc" -eq 1 ] && echo "  0) Back to main menu"
     read -rp "  Choice [1-2, default 1]: " sub
     case "${sub:-1}" in
-      0) [ "$back_on_esc" -eq 1 ] && return 0 || run_claude ;;
-      2) run_claude --resume ;;
-      *) run_claude ;;
+      0) [ "$back_on_esc" -eq 1 ] && return 0 || run_agent ;;
+      2) run_agent --resume ;;
+      *) run_agent ;;
     esac
     return
   fi
@@ -377,9 +270,9 @@ start_in_dir() {
     fi
     id="${line%%$'\t'*}"
     case "$id" in
-      "$NEWSESS")  run_claude ;;
+      "$NEWSESS")  run_agent ;;
       "$CLEANUP")  cleanup_sessions "$1" ;;
-      *)           run_claude --resume "$id" ;;
+      *)           run_agent --resume "$id" ;;
     esac
   done
 }
@@ -393,29 +286,8 @@ run_scratch() {
     sleep 1.5
   fi
   prepare_scratch
-  run_claude
+  run_agent
 }
-
-# --- direct launch (launcher passes target from host cwd) ---
-case "${1:-}" in
-  --exec)        shift   # passthrough: run `claude …` and exit (no menu, no screen reset), guarded like a session
-                 proxy_guard_preflight || exit 1
-                 proxy_guard_watch_start
-                 _rc=0; claude "$@" || _rc=$?
-                 proxy_guard_watch_stop
-                 proxy_guard_report && exit 1
-                 exit "$_rc" ;;
-  --scratch)     run_scratch "${2:-}" ;;
-  /workspace/*)
-    if [ -d "$1" ]; then
-      start_in_dir "$1" --back-on-esc
-      # Esc pressed — fall through to main menu
-    else
-      echo "  Workspace path not found: $1" >&2
-      exit 1
-    fi
-    ;;
-esac
 
 # --- numeric fallback without fzf ---
 show_numeric_menu() {
@@ -426,7 +298,7 @@ show_numeric_menu() {
   local n=2 d choice mcp_opt bash_opt
   for d in "${dirs[@]}"; do
     n=$((n + 1))
-    printf "  %d) Run claude in %s\n" "$n" "$d"
+    printf "  %d) Run ${AGENT_NAME,,} in %s\n" "$n" "$d"
   done
   mcp_opt=$((n + 1))
   bash_opt=$((n + 2))
@@ -434,7 +306,7 @@ show_numeric_menu() {
   printf "  %d) bash in container\n" "$bash_opt"
   read -rp "  Choice [1-$bash_opt]: " choice
   if [ "$choice" = "1" ]; then
-    prepare_scratch; run_claude
+    prepare_scratch; run_agent
   elif [ "$choice" = "2" ]; then
     make_new_dir || true
   elif [ "$choice" = "$mcp_opt" ]; then
@@ -476,13 +348,37 @@ show_fzf_menu() {
   done
 }
 
-# MCP onboarding: run once on first container start (after all functions are defined)
-if [ -f "$DEF/mcp.json" ] && [ ! -f "$MCP_CONF_FILE" ]; then
-  mcp_onboarding
-fi
+# What the launcher starts: a direct launch target, else the first-run MCP screen (once) and the menu.
+menu_main() {
+  # --- direct launch (launcher passes target from host cwd) ---
+  case "${1:-}" in
+    --exec)        shift   # passthrough: run the agent CLI with the given args and exit (no menu, no screen reset), guarded like a session
+                   proxy_guard_preflight || exit 1
+                   proxy_guard_watch_start
+                   _rc=0; agent_run "$@" || _rc=$?
+                   proxy_guard_watch_stop
+                   proxy_guard_report && exit 1
+                   exit "$_rc" ;;
+    --scratch)     run_scratch "${2:-}" ;;
+    /workspace/*)
+      if [ -d "$1" ]; then
+        start_in_dir "$1" --back-on-esc
+        # Esc pressed — fall through to main menu
+      else
+        echo "  Workspace path not found: $1" >&2
+        exit 1
+      fi
+      ;;
+  esac
 
-if ! command -v fzf >/dev/null 2>&1; then
-  show_numeric_menu
-else
-  show_fzf_menu
-fi
+  # MCP onboarding: run once on first container start (after all functions are defined)
+  if [ -f "$DEF/mcp.json" ] && [ ! -f "$MCP_CONF_FILE" ]; then
+    mcp_onboarding
+  fi
+
+  if ! command -v fzf >/dev/null 2>&1; then
+    show_numeric_menu
+  else
+    show_fzf_menu
+  fi
+}

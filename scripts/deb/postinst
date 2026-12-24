@@ -45,17 +45,19 @@ case "$1" in
       fi
     fi
 
-    # ── 3. Set up APT repository for automatic future updates ────────────────
-    if [ ! -f /usr/share/keyrings/claude-docker.gpg ] || [ ! -f /etc/apt/sources.list.d/claude-docker.list ]; then
-      echo "==> Setting up claude-docker APT repository..."
+    # ── 3. Set up the APT repository for automatic future updates ────────────
+    APT_KEYRING="/usr/share/keyrings/claude-docker.gpg"
+    APT_SOURCE="/etc/apt/sources.list.d/claude-docker.list"
+    if [ ! -f "$APT_KEYRING" ] || [ ! -f "$APT_SOURCE" ]; then
+      echo "==> Setting up the claude-docker APT repository..."
       if command -v curl >/dev/null 2>&1; then
         sudo mkdir -p /usr/share/keyrings
         curl -fsSL --connect-timeout 15 --max-time 30 \
           "https://devslaweekq.github.io/claude-docker/KEY.gpg" \
-          | sudo gpg --batch --yes --dearmor -o /usr/share/keyrings/claude-docker.gpg 2>/dev/null || true
-        if [ -f /usr/share/keyrings/claude-docker.gpg ]; then
-          echo "deb [signed-by=/usr/share/keyrings/claude-docker.gpg] https://devslaweekq.github.io/claude-docker stable main" \
-          | sudo tee /etc/apt/sources.list.d/claude-docker.list
+          | sudo gpg --batch --yes --dearmor -o "$APT_KEYRING" 2>/dev/null || true
+        if [ -f "$APT_KEYRING" ]; then
+          echo "deb [signed-by=${APT_KEYRING}] https://devslaweekq.github.io/claude-docker stable main" \
+          | sudo tee "$APT_SOURCE"
           echo "    APT repository configured — future updates via: sudo apt upgrade"
         fi
       fi
