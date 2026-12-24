@@ -26,7 +26,6 @@ The `claude` service does not expose a fixed HTTP port. It is an interactive she
 
 | Consumer            | Target                         | Notes                                            |
 | ------------------- | ------------------------------ | ------------------------------------------------ |
-| `claude-mem` plugin | `http://localhost:37777`       | Worker + web viewer (plugin hooks, not compose)  |
 | `comfyui-mcp` (MCP) | `http://localhost:8188`        | Set in `claude-docker/claude-defaults/mcp.json`  |
 | Ollama (profile)    | `http://localhost:11434`       | `ANTHROPIC_BASE_URL` with `--profile ollama`     |
 | LiteLLM (profile)   | `http://localhost:4000`        | `ANTHROPIC_BASE_URL` with `--profile openai`     |
