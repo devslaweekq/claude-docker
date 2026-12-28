@@ -31,7 +31,7 @@ menu_init() {
   BASHC="•  bash in container"
   SCRATCH_DIR="$HOME/scratch"
 
-  O=$'\033[38;5;208m'; B=$'\033[1m'; D=$'\033[2m'; R=$'\033[0m'   # orange / bold / dim / reset
+  O=$'\033[38;5;33m'; B=$'\033[1m'; D=$'\033[2m'; R=$'\033[0m'    # blue / bold / dim / reset
 
   NEWSESS="__NEW__"      # special id for the "new session" row in the unified list
   CLEANUP="__CLEANUP__"  # special id for the "clean up old sessions" row
@@ -128,7 +128,7 @@ mcp_select_and_apply() {
     selected="$(printf '%s\n' "${rows[@]}" | \
       fzf --multi --height=80% --reverse --border=rounded \
           --pointer='▶' --marker='✓' \
-          --color='pointer:208,prompt:208,marker:208' \
+          --color='pointer:33,prompt:33,marker:33' \
           --prompt='MCP servers ▸ ' \
           --header='● connected · ○ off — Tab marks · Enter switches marked (or highlighted) · Esc — skip' \
           --bind='ctrl-a:toggle-all')" || selected=""
@@ -205,7 +205,7 @@ cleanup_sessions() {
   selected="$(printf '%s\n' "$saved" \
     | fzf --multi --height=60% --reverse --border=rounded \
           --pointer='▶' --marker='✓' \
-          --color='pointer:208,prompt:208,marker:208' \
+          --color='pointer:33,prompt:33,marker:33' \
           --delimiter='\t' --with-nth=2 \
           --prompt="$(basename "$dir") cleanup ▸ " \
           --header='Tab — mark for deletion · Ctrl+A — all · Enter — confirm · Esc — cancel' \
@@ -265,7 +265,7 @@ start_in_dir() {
 
     line="$(printf '%s\n' "$list" \
       | fzf --height=60% --reverse --border=rounded --pointer='▶' \
-            --color='pointer:208,prompt:208' \
+            --color='pointer:33,prompt:33' \
             --delimiter='\t' --with-nth=2 \
             --prompt="$(basename "$1") ▸ " \
             --header='new session or resume · Enter · Esc — back' \
@@ -338,7 +338,7 @@ show_fzf_menu() {
 
     choice="$(printf '%s\n' "$SCRATCH" "$NEWDIR" "$BASHC" "$MCPCONF" "${dir_items[@]}" \
       | fzf --height=60% --reverse --border=rounded --pointer='▶' \
-            --color='pointer:208,prompt:208' --prompt='▸ ' \
+            --color='pointer:33,prompt:33' --prompt='▸ ' \
             --header='type to search · ↑↓ select · Enter · Esc — quit' \
             --no-multi)" || choice=""
 
