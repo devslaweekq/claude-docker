@@ -19,12 +19,37 @@ composition/style isn't locked in yet), don't jump straight to a single full-qua
 Skip the draft round only when the user has already described the exact final image in full detail and just wants one output, or explicitly
 asks for a single direct high-quality generation.
 
+## Answers: facts only
+
+No filler: no restating the task, no narration of what you are about to do, no "great question", and no reporting of non-events
+("no changes", "nothing to commit", "everything works"). The answer carries only results — what changed, what was found, what is next.
+If there is nothing to report, say nothing unless asked.
+
+## Before "I don't know": search first
+
+Never come back with "I don't know", "that file is not here" or "this code lives in another project I don't have" while there are
+untried sources. The order:
+
+1. **The workspace** — before claiming anything is missing, actually look INSIDE it: `ls` the project mounts and their siblings, grep
+   for the symbols and call sites, check monorepo packages and neighboring folders. In a multi-project setup the piece you call
+   "external" is very often mounted right next to the current one. An assertion like "this lives in a project I don't have" is only
+   allowed after a real search of the whole workspace, not from memory of how things "usually" are.
+2. **The docs and the internet** — the project's own docs, the upstream README/CHANGELOG, Context7, web search.
+3. **Only then** come back — and state exactly where you stopped: what was tried, what was found, what is missing, and what you need.
+   "Couldn't find it" without the search trail is not an answer.
+
 ## Always give commit text, unprompted
 
 Whenever a turn ends with uncommitted changes in the working tree, close with a proposed commit message — a single line, under 100
 characters (count with `wc -m`, suffixes like `[skip ci]` included), no bulleted body — without waiting to be asked. Don't commit or
 push without explicit confirmation; just always have the text ready at the end of the summary. One line for the whole change set,
 not one per file group.
+
+But verify the tree first — every time, even mid-conversation: run `git status --short` and `git log --oneline -5` immediately before
+proposing a commit (add `git diff HEAD` / `git diff --cached` when the staged/unstaged split matters). If the working tree is clean,
+do not propose a commit and do not SAY that there is nothing to commit — not a word about it; the summary only covers what was done.
+The user commits mid-conversation, so changes from many turns ago are usually already committed. Base the message on the CURRENT diff
+(staged → `git diff --cached`, unstaged → `git diff`), never on what was changed earlier in the dialogue.
 
 Commit messages are ALWAYS in English, never in Russian, whatever language we chat in. Take the format from the repository's existing
 history (check `git log --format=%s -15` first, e.g. Conventional Commits like `fix(SWF-1234): ...`).

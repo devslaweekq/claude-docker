@@ -15,7 +15,7 @@
 
 Every set of changes that will land in one commit follows this exact sequence:
 
-1. **Check current git state first** — run `git status` and `git log --oneline -5` to see what is already committed, what is staged, and what the current version is. Never assume — always verify.
+1. **Check current git state first** — run `git status` and `git log --oneline -5` to see what is already committed, what is staged, and what the current version is. Never assume — always verify. Re-check again immediately before every `npm run bump` and every changelog edit: the user commits and stages batches themselves in the middle of a session, so a batch believed to be pending may already be committed by then.
 2. **Make the code changes**
 3. **Bump the version and write the changelog — automatically, without being asked and without asking permission.**
    As soon as the first change of a batch is made, run (once per batch):
@@ -31,6 +31,13 @@ A "commit batch" = all changes that are not committed yet (uncommitted working t
 
 - **Bump exactly once per batch, automatically.** Never wait for the user to ask for a bump or a changelog; doing it is part of every change.
   `npm run bump <version> <slug>` is explicitly allowed by this file — run it without asking for permission.
+- **Re-check git state before every bump and every changelog edit**: run `git log --oneline -5`, `git status --short` and `git diff --cached`.
+  The user commits and stages batches themselves mid-session, so "my pending batch" may already be committed by the time the bump runs.
+- **A committed changelog file is immutable.** Never edit or extend a `changelogs/*.md` file that is already committed —
+  not even when the new change looks like "more of the same batch". Start a new batch instead: a new `npm run bump`
+  (patch for fixes) and a NEW `changelogs/<date>-<new-slug>.md` file.
+- **Staged changes are part of the current batch**: check `git diff --cached` too — the user stages work themselves,
+  and it belongs to whatever batch is pending at that moment.
 - **Detect "already bumped" before bumping**: run `git status`, `git log --oneline origin/main..HEAD` and `git diff HEAD -- package.json`.
   If `package.json` already has a changed version in the working tree, or unpushed commits exist, the batch is already bumped:
   do NOT run `npm run bump` again — only extend the existing `changelogs/<date>-<slug>.md` with the additional changes.
