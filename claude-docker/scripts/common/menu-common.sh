@@ -4,7 +4,7 @@
 # Functions only — no `set` changes, nothing runs on source: the agent's menu.sh calls menu_init, then menu_main.
 #
 # From the agent's menu.sh it needs (see scripts/claude/menu.sh and README.md next to this file):
-#   MENU_TITLE, MENU_SUBTITLE   header box texts (31 chars max — the box is 32 wide)
+#   MENU_TITLE, MENU_SUBTITLE   header box texts (the box adapts to the longer one; classic width 31)
 #   AGENT_NAME                  the agent, as the numeric menu names it ("Run claude in …")
 #   SESSIONS_BIN                session lister: TSV "id<TAB>label", `--preview <dir> <id>`, `--delete <dir> <id…>`
 #   DEF                         dir with the shipped defaults; its mcp.json lists the MCP servers
@@ -37,15 +37,22 @@ menu_init() {
   CLEANUP="__CLEANUP__"  # special id for the "clean up old sessions" row
 }
 
-# Header box; the texts come from the agent (MENU_TITLE / MENU_SUBTITLE, 31 chars max — the box is 32 wide).
+# Header box; the texts come from the agent (MENU_TITLE / MENU_SUBTITLE). The box adapts to the
+# longer of the two — never narrower than the classic 31 — and always keeps one space between the
+# longest text and the right border, so a hint that fills the width never touches the frame.
 print_header() {
+  local w=$(( ${#MENU_TITLE} > ${#MENU_SUBTITLE} ? ${#MENU_TITLE} : ${#MENU_SUBTITLE} ))
+  if (( w < 31 )); then w=31; fi
+  local _dashes
+  printf -v _dashes '%*s' "$((w + 2))" ''
+  _dashes=${_dashes// /─}
   printf '\033[3J\033[2J\033[H'
   printf '\033%%G'
-  printf '   %s╭────────────────────────────────╮%s\n' "$O" "$R"
-  printf '   %s│ %s%s%s%*s│%s\n' "$O" "$B" "$MENU_TITLE" "$O" "$((31 - ${#MENU_TITLE}))" '' "$R"
-  printf '   %s│ %s%s%s%s%*s│%s\n' "$O" "$D" "$MENU_SUBTITLE" "$R" "$O" "$((31 - ${#MENU_SUBTITLE}))" '' "$R"
-  printf '   %s│ %st.me/slaweekq%s%s                  │%s\n' "$O" "$D" "$R" "$O" "$R"
-  printf '   %s╰────────────────────────────────╯%s\n\n' "$O" "$R"
+  printf '   %s╭%s╮%s\n' "$O" "$_dashes" "$R"
+  printf '   %s│ %s%s%s%*s│%s\n' "$O" "$B" "$MENU_TITLE" "$O" "$((w + 1 - ${#MENU_TITLE}))" '' "$R"
+  printf '   %s│ %s%s%s%s%*s│%s\n' "$O" "$D" "$MENU_SUBTITLE" "$R" "$O" "$((w + 1 - ${#MENU_SUBTITLE}))" '' "$R"
+  printf '   %s│ %st.me/slaweekq%s%*s│%s\n' "$O" "$D" "$R" "$((w - 12))" '' "$R"
+  printf '   %s╰%s╯%s\n\n' "$O" "$R"
 }
 
 # Shown in the menu when /workspace has no project dirs (PROJECT_DIRS unset, or its parents have no subdirs).

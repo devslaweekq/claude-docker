@@ -77,7 +77,8 @@ clodex_start() {
   In the shell below you can retry / debug:
       clodex providers auth chatgpt                      # retry (browser opens on the HOST)
       clodex providers auth chatgpt --new-registration   # remedy for repeated sign-in failures
-      ss -ltnp | grep 1455                               # who else holds the callback port
+      timeout 1 bash -c '</dev/tcp/127.0.0.1/1455' && echo "1455 BUSY" || echo "1455 free"
+                                                         # is the OAuth callback port held?
 EOF
         _clodex_debug_shell
         n_providers=$(_clodex_count "$clodex_dir/providers.json" '.providers | length')
@@ -86,7 +87,7 @@ EOF
       fi
       if [ "$n_providers" -eq 0 ]; then
         [ -t 0 ] && echo "  Still no provider — pick 'bash in container' from the menu to try again later." >&2
-        MENU_SUBTITLE="clodex: setup needed, see above "   # banner hint (menu box allows 31 chars)
+        MENU_SUBTITLE="clodex: setup needed, see above"   # banner hint (the header box adapts to it)
         return 0
       fi
     fi
@@ -109,7 +110,7 @@ EOF
       fi
       if [ "$n_favs" -eq 0 ]; then
         [ -t 0 ] && echo "  Still no favorites — pick 'bash in container' from the menu to try again later." >&2
-        MENU_SUBTITLE="clodex: setup needed, see above "
+        MENU_SUBTITLE="clodex: setup needed, see above"
         return 0
       fi
     fi
@@ -157,7 +158,7 @@ EOF
       fi
       if [ "$code" != "200" ]; then
         echo "  Gateway still down — continuing without clodex: Claude will use your normal login." >&2
-        MENU_SUBTITLE="clodex: setup needed, see above "
+        MENU_SUBTITLE="clodex: setup needed, see above"
         return 0
       fi
       echo "  clodex gateway is healthy now — continuing." >&2

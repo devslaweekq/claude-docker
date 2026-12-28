@@ -14,7 +14,7 @@ AGENT_API_DOMAIN="anthropic.com"             # proxy guard: a base-URL host unde
 AGENT_BASE_URL_VAR=ANTHROPIC_BASE_URL        # proxy guard: env var with a custom endpoint
 AGENT_PROFILE_VAR=CLAUDE_PROFILE             # proxy guard: env var with the active profile (message prefix)
 MENU_TITLE="Claude Docker"                   # menu-common.sh: header box
-MENU_SUBTITLE="isolated Claude Code in Docker "
+MENU_SUBTITLE="isolated Claude Code in Docker"
 # shellcheck disable=SC1091
 source /usr/local/bin/proxy-guard.sh
 
