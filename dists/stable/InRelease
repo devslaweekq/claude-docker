@@ -4,53 +4,53 @@ Hash: SHA512
 Origin: claude-docker
 Label: claude-docker
 Codename: stable
-Date: Mon, 28 Dec 2026 19:11:58 UTC
+Date: Mon, 28 Dec 2026 19:28:00 UTC
 Architectures: amd64 arm64 i386
 Components: main
 Description: Claude Docker launcher apt repository
 MD5Sum:
- dddaa60fddbaf91cccd31b19d08c516e 691 main/binary-amd64/Packages
- 97c08a8bc9579a5b259c4fa5439f50f7 473 main/binary-amd64/Packages.gz
+ d24fa37f60df4941429b6e2c2c0050ce 691 main/binary-amd64/Packages
+ d6dbc470e71c7d179807f6b8e04345b0 476 main/binary-amd64/Packages.gz
  66c7afe176ea07be8865490e916b1f6e 130 main/binary-amd64/Release
- dddaa60fddbaf91cccd31b19d08c516e 691 main/binary-arm64/Packages
- 97c08a8bc9579a5b259c4fa5439f50f7 473 main/binary-arm64/Packages.gz
+ d24fa37f60df4941429b6e2c2c0050ce 691 main/binary-arm64/Packages
+ d6dbc470e71c7d179807f6b8e04345b0 476 main/binary-arm64/Packages.gz
  1df13dfb3c13559798123a766200d2d4 130 main/binary-arm64/Release
- dddaa60fddbaf91cccd31b19d08c516e 691 main/binary-i386/Packages
- 97c08a8bc9579a5b259c4fa5439f50f7 473 main/binary-i386/Packages.gz
+ d24fa37f60df4941429b6e2c2c0050ce 691 main/binary-i386/Packages
+ d6dbc470e71c7d179807f6b8e04345b0 476 main/binary-i386/Packages.gz
  8772a8d832a5c9c9434e0050d9a753a4 129 main/binary-i386/Release
 SHA1:
- 0a25b4b68dc41906c0ffcea3de83dd15e682262c 691 main/binary-amd64/Packages
- 51e4557ce1f2ade0505fb1825783ca967fd25897 473 main/binary-amd64/Packages.gz
+ 4987b8b25e7ea33dec5883d0015d26b13fca88c9 691 main/binary-amd64/Packages
+ 064fde76cb29bf8f03aebb49e37c83d6d4b6116e 476 main/binary-amd64/Packages.gz
  083a98bb3087b09f4537e332432d83dc03331a1d 130 main/binary-amd64/Release
- 0a25b4b68dc41906c0ffcea3de83dd15e682262c 691 main/binary-arm64/Packages
- 51e4557ce1f2ade0505fb1825783ca967fd25897 473 main/binary-arm64/Packages.gz
+ 4987b8b25e7ea33dec5883d0015d26b13fca88c9 691 main/binary-arm64/Packages
+ 064fde76cb29bf8f03aebb49e37c83d6d4b6116e 476 main/binary-arm64/Packages.gz
  8ded2f96ad8a4086e8341c5a1051eac4e5b26de0 130 main/binary-arm64/Release
- 0a25b4b68dc41906c0ffcea3de83dd15e682262c 691 main/binary-i386/Packages
- 51e4557ce1f2ade0505fb1825783ca967fd25897 473 main/binary-i386/Packages.gz
+ 4987b8b25e7ea33dec5883d0015d26b13fca88c9 691 main/binary-i386/Packages
+ 064fde76cb29bf8f03aebb49e37c83d6d4b6116e 476 main/binary-i386/Packages.gz
  036d77245284551e72734c4ef815331ca820fabb 129 main/binary-i386/Release
 SHA256:
- 100c320a929bfe14e806c2c58c9487cc42021c933e1c98e617d1fa3aa041dc9d 691 main/binary-amd64/Packages
- eb0abbd8ae667eeb9d1062171a796e5c444dd54f1f6ed6b2a2e3e99ec9ae0324 473 main/binary-amd64/Packages.gz
+ c565291a3f12a6ecfa90ee852c69580a6f65cf8df70d85578a231d3d59b171a8 691 main/binary-amd64/Packages
+ ce319c6fd8164a5d0dabbb5a7a8a72bc8719cd66f88d9b470281fae95b759900 476 main/binary-amd64/Packages.gz
  dc6dcd63c9b799da753d82b8013b3bd9c79220a4917b864b0df7e97cd04db476 130 main/binary-amd64/Release
- 100c320a929bfe14e806c2c58c9487cc42021c933e1c98e617d1fa3aa041dc9d 691 main/binary-arm64/Packages
- eb0abbd8ae667eeb9d1062171a796e5c444dd54f1f6ed6b2a2e3e99ec9ae0324 473 main/binary-arm64/Packages.gz
+ c565291a3f12a6ecfa90ee852c69580a6f65cf8df70d85578a231d3d59b171a8 691 main/binary-arm64/Packages
+ ce319c6fd8164a5d0dabbb5a7a8a72bc8719cd66f88d9b470281fae95b759900 476 main/binary-arm64/Packages.gz
  f1be64d52513b6dbb6ae4eedee46922bbadadec8d7906bb8e0a173fcd153bb76 130 main/binary-arm64/Release
- 100c320a929bfe14e806c2c58c9487cc42021c933e1c98e617d1fa3aa041dc9d 691 main/binary-i386/Packages
- eb0abbd8ae667eeb9d1062171a796e5c444dd54f1f6ed6b2a2e3e99ec9ae0324 473 main/binary-i386/Packages.gz
+ c565291a3f12a6ecfa90ee852c69580a6f65cf8df70d85578a231d3d59b171a8 691 main/binary-i386/Packages
+ ce319c6fd8164a5d0dabbb5a7a8a72bc8719cd66f88d9b470281fae95b759900 476 main/binary-i386/Packages.gz
  3a9b78f832ac8d878efec28a8a7cc4684ce809061d406cf222b4243a675166d0 129 main/binary-i386/Release
 -----BEGIN PGP SIGNATURE-----
 
-iQIzBAEBCgAdFiEEmy6W2yF105S14bjej9gxTql+TbYFAmsytH4ACgkQj9gxTql+
-TbYgbRAAs4cKVZanfuL40hqPHdMfStvEn6cVe9rdW4VyKMjmKgft154v5Qr6iLYp
-jA3wgc7Zt3g9xs9I9qLx020nCjGMGGywFOn+XJbY9bCmdjQaLOSI0XTQQIyOT0yp
-t0b40DS/NXxc1IJaMT7FRadE5BAOStvvLInwEmMDVUWuuxiZPhBHK5D801G+Pb0w
-kWpPytZMSNNEf4HdTWG62MVgq6fmrlvY2j/AKBqnTplp128LyIrrTe7oXbWmEOJW
-DIXX8Eu0cMCkbfDoXx7KWv1WozeIXwaAIgawWYu6b8zk5c20FpCJ6smAcuMWWr/K
-i0/Khsu0lKpAuzidNIBD6LBxofqTUfaL6VHvEOrg6Hr5ixlKxIO346Lrg6huMf8j
-En29uw27e9rh6xoMALXY8psXChnlX2tR9x5xhU/KYDIGrIBUpnEMABIHCO1h00xt
-v5f0PUTbgVARzMK2lNpmQN+yUNRW60EIqnzF3jx42tb347Fk0xOTVPYbhgR8+OiA
-6eNDaz3P0CeIFvgTxiVf82tCLycBsH1DXF4tWi2RQvFwqSnCyDwgdiwclbXwS+JE
-rdfq/6oGrnDwTBTNquAMGGo3ZLyRD7pK3FxE1SYjmmXKS0eY9ct4mHAXWrzoSNTo
-u56bN86ZFSNAlW6TwssMQUnwPenFh6AVhL9qrs1bEYUCJDSRJGg=
-=sNuW
+iQIzBAEBCgAdFiEEmy6W2yF105S14bjej9gxTql+TbYFAmsyuEAACgkQj9gxTql+
+TbYBcw/+M/FzaYHBKqYHWxDn95kIuEukqSUwOM5rBYe7SFW9aMj9eD8M1b2oVd8w
+gbqe9jKREXQNkDKpZ0L3RFiF0EC/hJAtMxNCiuK9T3eILm1TJcpBOfXiQLVf+3MP
+lCMjB0AA7wg9tsnYIP7rkkZxA1ITWk0wZzq6PIToOzU2qrgTOYgm7VbHFoTgDbMJ
+/jP/IfWBTud4NY2POqTa6t6nbE4gA8NOz9WMFfFf8FtjPNNPbWFeSgu2WGUjN6uI
+6yFOM+rih/BSbkA2XQz+zILVda9gVjcAxtp81uRKVCCLT568fRgWjCPBD6ZzQDW2
+kJDKSwKIiSVFwG/Q9OR0bCtsnWXHWoST7qSm1Wb7RQooSf0ZkdQHd8vXC0C4E3Pz
+4oAHbenkaSIsmPoCB9Zmfvo22g2T1U9AagRfYMnNCRef60wG4uFjQxP0psanrEmw
+2uekLNE0JsPOJXYRdERBsnhiAy0chlNYKEnKa4zjnoZjlueZXpmhEfU1OyPordV5
+BEMJCbXNJFZ9eM62EUvZrxH1WR3XaYfJwzHEUA4JJylC5gtT4Ah2XUaoVnaI4aIv
+5NdG+RoNZ92yu7Eh1TgC9FVOycu1nao3OrLsFynywqSwRD8JdvRXsZ9RHu3yMuEQ
+HFFMcZS+qCwH1/GhV1PTcr7kEa/bsewm7VLH++Bs2OM/d2rkOUQ=
+=65JH
 -----END PGP SIGNATURE-----

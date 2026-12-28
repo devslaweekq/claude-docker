@@ -1,15 +1,15 @@
 Package: claude-docker
-Version: 1.8.7
+Version: 1.8.8
 Architecture: all
 Maintainer: devslaweekq
 Depends: curl
 Priority: optional
 Section: utils
-Filename: pool/main/c/claude-docker/claude-docker_1.8.7_all.deb
+Filename: pool/main/c/claude-docker/claude-docker_1.8.8_all.deb
 Size: 30638
-SHA256: a9dc47ba17eed9c4890bc7e7cb66e7b11372b432d62aaeac575d31544b9d1623
-SHA1: 98f8bbe3d9cd13155465369061901e4ab885c432
-MD5sum: 57b5fa8369c93d87e0849c5a9d47acc7
+SHA256: 8341959fa1a6d953b65b896bd7281b442d6844f78c9a60bd28215c84066ec2bf
+SHA1: 1d854a32c3c2616bc46942e763d3bf177d72b258
+MD5sum: 1a294374412687edd7a1e22a3101f40a
 Description: Isolated Claude Code in Docker
   Runs Claude Code (Anthropic AI assistant) in an isolated Docker container
   with persistent sessions, TLS support, and a project workspace mount.
