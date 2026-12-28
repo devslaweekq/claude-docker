@@ -14,6 +14,7 @@ on:
       - .env.example
       - .env.ollama
       - .env.openai
+      - .env.clodex
       - litellm/config.yaml
       - package.json
       - scripts/deb/**

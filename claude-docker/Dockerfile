@@ -41,7 +41,10 @@ RUN apt-get update \
 # That script always runs before `claude` is invoked (menu.sh sources it under set -e), so a
 # build-time copy here is never read: /home/node is entirely bind-mounted from the host at
 # container start, and PATH always prefers ~/.npm-global — dead weight, not a fallback.
-RUN npm install -g jimp \
+# clodex (@bman654/clodex) — OpenAI-model bridge used by the "clodex" profile: `clodex server --endpoint`
+# serves the local Anthropic-format gateway on 127.0.0.1:17645 (see scripts/claude/clodex.sh). Pinned
+# 2.25.3 = latest published version (checked 2026-12-28; engines node>=22, image ships Node 24).
+RUN npm install -g jimp @bman654/clodex@2.25.3 \
  && npm cache clean --force \
  && mkdir -p /home/node/.claude /home/node/.npm-global /workspace \
  && chown -R node:node /home/node /workspace
@@ -60,10 +63,14 @@ COPY scripts/common/update-certs.sh /usr/local/bin/update-certs.sh
 COPY scripts/common/proxy-guard.sh /usr/local/bin/proxy-guard.sh
 COPY scripts/common/menu-common.sh /usr/local/bin/menu-common.sh
 COPY scripts/claude/ensure-claude-cli.sh /usr/local/bin/ensure-claude-cli.sh
+COPY scripts/claude/clodex.sh /usr/local/bin/clodex-start
+COPY scripts/claude/clodex-credential-helper.sh /usr/local/bin/clodex-credential-helper
 COPY scripts/claude/menu.sh /usr/local/bin/claude-launch
 COPY scripts/claude/sessions.js /usr/local/bin/claude-sessions
-RUN chmod +x /usr/local/bin/update-certs.sh /usr/local/bin/ensure-claude-cli.sh /usr/local/bin/proxy-guard.sh \
-      /usr/local/bin/menu-common.sh /usr/local/bin/claude-launch /usr/local/bin/claude-sessions
+RUN chmod +x /usr/local/bin/update-certs.sh /usr/local/bin/ensure-claude-cli.sh \
+      /usr/local/bin/proxy-guard.sh /usr/local/bin/menu-common.sh \
+      /usr/local/bin/clodex-start /usr/local/bin/clodex-credential-helper \
+      /usr/local/bin/claude-launch /usr/local/bin/claude-sessions
 
 # Common defaults (settings + MCP) — seeded into ~/.claude at startup (see menu.sh)
 COPY claude-defaults/ /opt/claude-defaults/

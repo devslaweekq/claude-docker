@@ -17,6 +17,15 @@ MENU_TITLE="Claude Docker"                   # menu-common.sh: header box
 MENU_SUBTITLE="isolated Claude Code in Docker"
 # shellcheck disable=SC1091
 source /usr/local/bin/proxy-guard.sh
+
+# clodex profile: start the local OpenAI-model gateway and point Claude Code at it
+# (scripts/claude/clodex.sh -> /usr/local/bin/clodex-start). Sourced before menu_init so its
+# messages land above the banner and every menu path launches `claude` with the env already set.
+if [ "${CLAUDE_PROFILE:-}" = "clodex" ]; then
+  # shellcheck disable=SC1091
+  source /usr/local/bin/clodex-start
+fi
+
 # The menu itself (banner, pickers, MCP screen, session list) — shared with every other agent in the image.
 # shellcheck disable=SC1091
 source /usr/local/bin/menu-common.sh

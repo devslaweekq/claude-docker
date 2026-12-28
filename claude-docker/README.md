@@ -13,7 +13,7 @@ Run [Claude Code](https://docs.anthropic.com/en/docs/claude-code) in an isolated
 - 🗂️ **Persistent sessions with resume** — an fzf menu over `/workspace` subdirectories, newest first, with a picker for scratch sessions and bash.
 - 🔌 **MCP servers pre-configured** — GitHub, Context7, Jira/Atlassian, Grafana, Outline, Playwright, Kubernetes, Yandex Cloud, and [ComfyUI](#comfyui--ai-image-generation) ready out of the box.
 - 🎨 **Optional GPU image generation** — `--comfyui` starts a thin, self-installing ComfyUI container alongside the session; Claude generates images directly via MCP.
-- 🧠 **Provider profiles** — `--profile ollama` runs a local model, `--profile openai` routes through LiteLLM; `--hw` recommends models for your hardware. See [Providers and profiles](#providers-and-profiles).
+- 🧠 **Provider profiles** — `--profile ollama` runs a local model, `--profile openai` routes through LiteLLM, `--profile clodex` bridges to OpenAI (ChatGPT plan or API key) through a local clodex gateway; `--hw` recommends models for your hardware. See [Providers and profiles](#providers-and-profiles).
 - 🌐 **Corporate proxy support** — `HTTP_PROXY`/`HTTPS_PROXY` and self-signed TLS CA passthrough, for locked-down networks.
 - 📌 **User-level standing rules** — `~/.claude/CLAUDE.md` seeded once from `claude-defaults/` (never overwrites your edits), for behavioral rules that should apply across every project.
 - 📦 **Three ways to install** — clone the repo, a one-line install script, or pull the image directly and skip the clone entirely.
@@ -79,19 +79,19 @@ First run pulls the image from Docker Hub automatically.
 
 ### Commands
 
-| Command                                   | Action                                                                                  |
-| ----------------------------------------- | --------------------------------------------------------------------------------------- |
-| `./claude-docker/launcher`                | Start a session                                                                         |
-| `./claude-docker/launcher --pull`         | Pull the latest image, then start                                                       |
-| `./claude-docker/launcher --build`        | Build the image locally (maintainers)                                                   |
-| `./claude-docker/launcher --comfyui`      | Start ComfyUI (Docker, GPU) before the session, stop it on exit                         |
-| `./claude-docker/launcher --profile NAME` | Use a provider profile (`ollama`, `openai`), see [Providers](#providers-and-profiles)   |
-| `./claude-docker/launcher --hw`           | Check the PC hardware and recommend local models, see [Hardware check](#hardware-check) |
-| `./claude-docker/launcher --gpu`          | Pass the NVIDIA GPU into the session container                                          |
-| `./claude-docker/launcher --audio`        | Forward the host PulseAudio/PipeWire socket (system audio, mic)                         |
-| `./claude-docker/launcher --media`        | Shorthand for `--gpu --audio`                                                           |
-| `./claude-docker/launcher --install`      | Add a command to your PATH                                                              |
-| `./claude-docker/launcher <claude args…>` | Passthrough — run `claude <args…>` in the container, then exit                          |
+| Command                                   | Action                                                                                          |
+| ----------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `./claude-docker/launcher`                | Start a session                                                                                 |
+| `./claude-docker/launcher --pull`         | Pull the latest image, then start                                                               |
+| `./claude-docker/launcher --build`        | Build the image locally (maintainers)                                                           |
+| `./claude-docker/launcher --comfyui`      | Start ComfyUI (Docker, GPU) before the session, stop it on exit                                 |
+| `./claude-docker/launcher --profile NAME` | Use a provider profile (`ollama`, `openai`, `clodex`), see [Providers](#providers-and-profiles) |
+| `./claude-docker/launcher --hw`           | Check the PC hardware and recommend local models, see [Hardware check](#hardware-check)         |
+| `./claude-docker/launcher --gpu`          | Pass the NVIDIA GPU into the session container                                                  |
+| `./claude-docker/launcher --audio`        | Forward the host PulseAudio/PipeWire socket (system audio, mic)                                 |
+| `./claude-docker/launcher --media`        | Shorthand for `--gpu --audio`                                                                   |
+| `./claude-docker/launcher --install`      | Add a command to your PATH                                                                      |
+| `./claude-docker/launcher <claude args…>` | Passthrough — run `claude <args…>` in the container, then exit                                  |
 
 #### Passthrough
 
@@ -252,12 +252,12 @@ A **Z-Image Turbo** txt2img workflow (`default.json`) is pre-installed in `user/
 
 ## Authentication
 
-| Method                                                      | When to use                                                                               |
-| ----------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| `CLAUDE_CODE_OAUTH_TOKEN` in `.env`                         | Recommended — works headless, skips the login wizard                                      |
-| `/login` inside the container                               | Personal Pro/Max account or first-time setup                                              |
-| `ANTHROPIC_BASE_URL` + `ANTHROPIC_API_KEY` / `…_AUTH_TOKEN` | Custom endpoint: any Anthropic-compatible API, not Anthropic's own                        |
-| `--profile ollama` / `--profile openai`                     | Local model or OpenAI via a router, see [Providers and profiles](#providers-and-profiles) |
+| Method                                                       | When to use                                                                                                               |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
+| `CLAUDE_CODE_OAUTH_TOKEN` in `.env`                          | Recommended — works headless, skips the login wizard                                                                      |
+| `/login` inside the container                                | Personal Pro/Max account or first-time setup                                                                              |
+| `ANTHROPIC_BASE_URL` + `ANTHROPIC_API_KEY` / `…_AUTH_TOKEN`  | Custom endpoint: any Anthropic-compatible API, not Anthropic's own                                                        |
+| `--profile ollama` / `--profile openai` / `--profile clodex` | Local model, OpenAI via a router, or OpenAI via the clodex gateway, see [Providers and profiles](#providers-and-profiles) |
 
 ### Custom endpoint (URL + API key)
 
@@ -298,9 +298,9 @@ Tokens last about one year.
 
 ## Providers and profiles
 
-By default the launcher talks to Anthropic with the token from `.env`. To use something else — a local model, OpenAI, or any other provider — use a **profile**: `./claude-docker/launcher --profile <name>` (or `CLAUDE_PROFILE=<name>` in the environment). Available profiles: `ollama`, `openai`.
+By default the launcher talks to Anthropic with the token from `.env`. To use something else — a local model, OpenAI, or any other provider — use a **profile**: `./claude-docker/launcher --profile <name>` (or `CLAUDE_PROFILE=<name>` in the environment). Available profiles: `ollama`, `openai`, `clodex`.
 
-How it works: the base `.env` is always loaded (common settings, proxy, MCP keys, the standard Claude token). If a profile is selected, `.env.<profile>.local` is loaded on top of it, and later values win. The launcher exports `CLAUDE_PROFILE` into the container. Profile files are small — they hold only what that provider needs.
+How it works: the base `.env` is always loaded (common settings, proxy, MCP keys, the standard Claude token). If a profile is selected, `.env.<profile>.local` is loaded on top of it, and later values win. The launcher exports `CLAUDE_PROFILE` into the container. Profile files are small — they hold only what that provider needs. The `ollama` and `openai` profiles also auto-start a Docker service (stopped when the last session using it exits); `clodex` starts none — its gateway is launched inside the session container.
 
 ### Which setup do I want
 
@@ -310,6 +310,7 @@ How it works: the base `.env` is always loaded (common settings, proxy, MCP keys
 | Claude via a custom Anthropic-compatible endpoint | `.env`, no profile                                                         | Nothing extra                                                                                  | Only if the endpoint is external and needs it                          | `ANTHROPIC_BASE_URL` + key, see [Custom endpoint](#custom-endpoint-url--api-key)                    |
 | Local model via Ollama                            | `--profile ollama` + `.env.ollama.local`                                   | Ollama server in Docker (port 11434), model pulled on first start                              | No for the session; the model download uses the proxy if one is set    | Free, offline after the pull; quality depends on the model, see [Hardware check](#hardware-check)   |
 | OpenAI via LiteLLM                                | `--profile openai` + `.env.openai.local`                                   | LiteLLM router in Docker (port 4000)                                                           | Yes, if OpenAI is not reachable directly: LiteLLM uses `HTTP(S)_PROXY` | Claude Code speaks the Anthropic API, LiteLLM translates to OpenAI models                           |
+| OpenAI via clodex                                 | `--profile clodex` + `.env.clodex.local`                                   | clodex gateway inside the session container (port 17645, loopback only)                        | Yes, if OpenAI is not reachable directly: clodex uses `HTTP(S)_PROXY`  | ChatGPT plan (official Sign in with ChatGPT) or an OpenAI API key; models appear in `/model`        |
 | Other OpenAI-format provider                      | `--profile openai` pattern (edit `litellm/config.yaml`) or a manual router | LiteLLM, or [claude-code-router](https://github.com/musistudio/claude-code-router) on the host | Depends on the provider                                                | See [Other providers](#other-providers)                                                             |
 | Ollama already installed on the host              | `--profile ollama`                                                         | Nothing — the Ollama container is skipped because port 11434 answers                           | No                                                                     | Pull models on the host (`ollama pull <tag>`); the launcher still checks that `OLLAMA_MODEL` exists |
 
@@ -321,6 +322,7 @@ How it works: the base `.env` is always loaded (common settings, proxy, MCP keys
 | [`.env.example`](../.env.example) | Yes        | Template for `.env` (common settings + standard Claude)                                          |
 | [`.env.ollama`](../.env.ollama)   | Yes        | Template for the `ollama` profile — only what Ollama needs                                       |
 | [`.env.openai`](../.env.openai)   | Yes        | Template for the `openai` profile — only what the OpenAI router needs                            |
+| [`.env.clodex`](../.env.clodex)   | Yes        | Template for the `clodex` profile — only what clodex needs; no compose service                   |
 | `.env.<profile>.local`            | No         | Your copy of a profile template, loaded on top of `.env` (later wins); `*.local` is gitignored   |
 
 Create a profile file by copying its template; secrets stay out of git:
@@ -328,24 +330,25 @@ Create a profile file by copying its template; secrets stay out of git:
 ```bash
 cp .env.ollama .env.ollama.local && chmod 600 .env.ollama.local
 cp .env.openai .env.openai.local && chmod 600 .env.openai.local
+cp .env.clodex .env.clodex.local && chmod 600 .env.clodex.local
 ```
 
 If you select a profile whose `.local` file is missing, the launcher stops and prints this `cp` hint.
 
 ### Profile variables
 
-| Variable                                                         | Where                          | Meaning                                                                                                            | Example placeholder          |
-| ---------------------------------------------------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------ | ---------------------------- |
-| `CLAUDE_PROFILE`                                                 | CLI flag / environment         | Selects the profile (`--profile` wins); exported into the container                                                | `ollama`                     |
-| `OLLAMA_MODEL`                                                   | `.env.ollama.local`            | Ollama model tag; pulled automatically if missing; also used for Claude Code's model vars                          | `qwen3-coder`                |
-| `OLLAMA_HOME`                                                    | `.env.ollama.local` (optional) | Where Ollama stores models                                                                                         | `~/claude-docker/ollama`     |
-| `ANTHROPIC_BASE_URL`                                             | set by the profile             | `http://localhost:11434` for ollama (no `/v1`), `http://localhost:4000` for openai                                 | —                            |
-| `ANTHROPIC_AUTH_TOKEN`                                           | `.env.ollama` / `.env.openai`  | ollama: the literal `ollama` (required by Claude Code, ignored by Ollama); openai: must equal `LITELLM_MASTER_KEY` | `ollama`                     |
-| `OPENAI_API_KEY`                                                 | `.env.openai.local`            | Your OpenAI key; used by LiteLLM only                                                                              | `sk-...`                     |
-| `LITELLM_MASTER_KEY`                                             | `.env.openai.local`            | Key protecting the local router; any random string that starts with `sk-` (LiteLLM requires the prefix)            | `sk-local-change-me`         |
-| `ANTHROPIC_MODEL`, `ANTHROPIC_DEFAULT_{OPUS,SONNET,HAIKU}_MODEL` | `.env.openai.local`            | OpenAI models for each Claude Code slot; the `openai/` prefix is required                                          | `openai/gpt-4.1`             |
-| `HTTP_PROXY` / `HTTPS_PROXY`                                     | base `.env`                    | Outbound proxy; LiteLLM and the Ollama model download use it                                                       | `http://user:pass@host:3128` |
-| `PROXY_GUARD_TARGET`                                             | base `.env` or profile         | Host the guard checks the tunnel to (the openai profile sets `api.openai.com`)                                     | `api.openai.com`             |
+| Variable                                                         | Where                                         | Meaning                                                                                                                                                                                  | Example placeholder                            |
+| ---------------------------------------------------------------- | --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
+| `CLAUDE_PROFILE`                                                 | CLI flag / environment                        | Selects the profile (`--profile` wins); exported into the container                                                                                                                      | `ollama`                                       |
+| `OLLAMA_MODEL`                                                   | `.env.ollama.local`                           | Ollama model tag; pulled automatically if missing; also used for Claude Code's model vars                                                                                                | `qwen3-coder`                                  |
+| `OLLAMA_HOME`                                                    | `.env.ollama.local` (optional)                | Where Ollama stores models                                                                                                                                                               | `~/claude-docker/ollama`                       |
+| `ANTHROPIC_BASE_URL`                                             | set by the profile (clodex: in the container) | `http://localhost:11434` for ollama (no `/v1`), `http://localhost:4000` for openai; for clodex it is hardcoded in the container (`http://127.0.0.1:17645/anthropic`) and must not be set | —                                              |
+| `ANTHROPIC_AUTH_TOKEN`                                           | `.env.ollama` / `.env.openai` / `.env.clodex` | ollama: the literal `ollama` (required by Claude Code, ignored by Ollama); openai: must equal `LITELLM_MASTER_KEY`; clodex: cleared (nothing sent to the gateway)                        | `ollama`                                       |
+| `OPENAI_API_KEY`                                                 | `.env.openai.local`                           | Your OpenAI key; used by LiteLLM only                                                                                                                                                    | `sk-...`                                       |
+| `LITELLM_MASTER_KEY`                                             | `.env.openai.local`                           | Key protecting the local router; any random string that starts with `sk-` (LiteLLM requires the prefix)                                                                                  | `sk-local-change-me`                           |
+| `ANTHROPIC_MODEL`, `ANTHROPIC_DEFAULT_{OPUS,SONNET,HAIKU}_MODEL` | `.env.openai.local` / `.env.clodex.local`     | OpenAI models for each Claude Code slot; LiteLLM needs the `openai/` prefix, clodex takes `clodex:<provider>:<model>` ids                                                                | `openai/gpt-4.1`, `clodex:chatgpt:gpt-6.2-sol` |
+| `HTTP_PROXY` / `HTTPS_PROXY`                                     | base `.env`                                   | Outbound proxy; LiteLLM and the Ollama model download use it                                                                                                                             | `http://user:pass@host:3128`                   |
+| `PROXY_GUARD_TARGET`                                             | base `.env` or profile                        | Host the guard checks the tunnel to (the `openai` and `clodex` profiles set `api.openai.com`)                                                                                            | `api.openai.com`                               |
 
 ### Quick start: local model (Ollama)
 
@@ -380,6 +383,30 @@ Ollama documents the Anthropic-compatible API and this Claude Code setup at [doc
 5. What happens automatically: a LiteLLM container starts (host network, port 4000, config [`litellm/config.yaml`](../litellm/config.yaml)). Claude Code sends Anthropic-format requests to it (LiteLLM serves the `/v1/messages` endpoint) and LiteLLM translates them to OpenAI models. Claude Code uses `ANTHROPIC_BASE_URL=http://localhost:4000` and `ANTHROPIC_AUTH_TOKEN` (the same value as `LITELLM_MASTER_KEY`), as in the [LiteLLM Claude Code guide](https://docs.litellm.ai/docs/proxy/client_setup/claude_code).
 6. Stop: end the session; the router stops with it (reference-counted).
 
+### Quick start: OpenAI via clodex (ChatGPT plan or API key)
+
+[clodex](https://github.com/bman654/clodex) bridges Claude Code to OpenAI models: models from your ChatGPT plan (through OpenAI's official [Sign in with ChatGPT](https://developers.openai.com/siwc/token-sharing-open-source) flow) or from an OpenAI API key become first-class choices in Claude Code's `/model` menu — usable as the session model and in subagents. This profile starts no Docker service: clodex runs inside the session container as a local Anthropic-format gateway on `127.0.0.1:17645`, and Claude Code talks to it at `http://127.0.0.1:17645/anthropic`. Sessions, the fzf menu and the statusline work unchanged, because sessions stay Claude-Code-native and keep living in the same persistent home.
+
+1. Create your profile file:
+   ```bash
+   cp .env.clodex .env.clodex.local && chmod 600 .env.clodex.local
+   ```
+2. Start:
+   ```bash
+   ./claude-docker/launcher --profile clodex
+   ```
+3. First run, inside the container session: run `clodex providers auth chatgpt` — the browser opens on the host (the container uses host networking, so ChatGPT's redirect to `127.0.0.1` lands on it) and asks you to approve **clodex** as a connected app. To use an OpenAI API key instead, run `clodex providers add`.
+4. Run `clodex models` to save favorite models and short aliases — favorites drive the `/model` switch menu — then restart the session.
+5. Custom models: set the standard model variables in `.env.clodex.local` to clodex model ids:
+   ```env
+   ANTHROPIC_MODEL=clodex:chatgpt:gpt-6.2-sol
+   ```
+   Ids follow the `clodex:<provider>:<model>` format; run `clodex models --list` inside the container to see the real ids your account can access and pin any model it can serve (for example a newer `gpt-6.3`). The values in `.env.clodex` are examples only.
+6. State: clodex keeps its config, favorites and logs in `~/.clodex` inside the container, which is `~/claude-docker/home/.clodex` on the host. The filesystem there must support hard links (ext4 is fine; network mounts that reject them can break clodex).
+7. Proxy: clodex honors `HTTP(S)_PROXY` from the base `.env` for its upstream OpenAI traffic (sign-in, model lists, API calls); `NO_PROXY` must keep `127.0.0.1` (the default `.env` already has it) so the Claude Code → gateway hop bypasses the corporate proxy. The template sets `PROXY_GUARD_TARGET=api.openai.com` so the [fail-closed guard](#fail-closed-guard) stays active despite the loopback base URL.
+
+A note on credentials: the template clears `CLAUDE_CODE_OAUTH_TOKEN`, `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN`, so Claude plan credentials are never sent to the clodex gateway. Your Anthropic plan keeps working only in clodex's proxy bridge mode, which this profile does not use — it runs the endpoint-mode gateway, where no Anthropic account is involved. Sessions created under the profile still resume fine afterwards: session data lives locally, independently of which endpoint served the turns.
+
 ### Other providers
 
 Any provider with an OpenAI-style API can be used the same way as OpenAI: add its model entries to `litellm/config.yaml` (see the [LiteLLM provider list](https://docs.litellm.ai/docs/providers)) and put its key into your `.env.openai.local`, or run [claude-code-router](https://github.com/musistudio/claude-code-router) on the host (its gateway listens on `http://127.0.0.1:3456` by default) and point `ANTHROPIC_BASE_URL` at it. For the provider's own base URL and model names, use that provider's documentation — this project does not list them.
@@ -388,17 +415,18 @@ A provider that exposes an **Anthropic-compatible endpoint natively** needs no r
 
 ### Troubleshooting providers
 
-| Symptom                                                             | Cause                                                                                    | Fix                                                                                                          |
-| ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| Launcher stops with a `cp .env.<profile> .env.<profile>.local` hint | The `.local` file for the profile does not exist                                         | Run the printed `cp`, then edit the file                                                                     |
-| Model not found / launcher pulls for a long time                    | `OLLAMA_MODEL` is not pulled yet, or the tag is misspelled                               | Wait for the first pull, or check the tag at [ollama.com/library](https://ollama.com/library)                |
-| Pull fails or stalls                                                | Model download needs outbound internet                                                   | Set `HTTP_PROXY` / `HTTPS_PROXY` in `.env`; make sure the registry is not in `NO_PROXY`                      |
-| Port 11434 busy                                                     | Another Ollama (host install) already answers                                            | Intended: the container is skipped and the host Ollama is used. Otherwise stop what holds the port           |
-| Port 4000 busy                                                      | Another service listens on 4000                                                          | Stop it, or free the port before starting the profile                                                        |
-| Answers are poor, tools fail, the session "forgets"                 | Small model or too small context; local models are weaker at agentic tool use            | Pick a larger model that fits (`--hw`), use a coding-tuned one, raise the context to 32k+                    |
-| Very slow, GPU idle                                                 | The GPU is not used: no Docker `nvidia` runtime                                          | Install and configure `nvidia-container-toolkit` (see [ComfyUI requirements](#requirements)), restart Docker |
-| `401` from LiteLLM                                                  | `ANTHROPIC_AUTH_TOKEN` does not match `LITELLM_MASTER_KEY`, or `OPENAI_API_KEY` is wrong | Use the same value for both on the client side (the profile does this); re-check the OpenAI key              |
-| Guard refuses to start in a profile (`[profile <name>]`)            | The proxy is down or does not tunnel to the guarded target                               | Fix the proxy, or see the [guard table](#fail-closed-guard)                                                  |
+| Symptom                                                             | Cause                                                                                        | Fix                                                                                                                                   |
+| ------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Launcher stops with a `cp .env.<profile> .env.<profile>.local` hint | The `.local` file for the profile does not exist                                             | Run the printed `cp`, then edit the file                                                                                              |
+| Model not found / launcher pulls for a long time                    | `OLLAMA_MODEL` is not pulled yet, or the tag is misspelled                                   | Wait for the first pull, or check the tag at [ollama.com/library](https://ollama.com/library)                                         |
+| Pull fails or stalls                                                | Model download needs outbound internet                                                       | Set `HTTP_PROXY` / `HTTPS_PROXY` in `.env`; make sure the registry is not in `NO_PROXY`                                               |
+| Port 11434 busy                                                     | Another Ollama (host install) already answers                                                | Intended: the container is skipped and the host Ollama is used. Otherwise stop what holds the port                                    |
+| Port 4000 busy                                                      | Another service listens on 4000                                                              | Stop it, or free the port before starting the profile                                                                                 |
+| Answers are poor, tools fail, the session "forgets"                 | Small model or too small context; local models are weaker at agentic tool use                | Pick a larger model that fits (`--hw`), use a coding-tuned one, raise the context to 32k+                                             |
+| Very slow, GPU idle                                                 | The GPU is not used: no Docker `nvidia` runtime                                              | Install and configure `nvidia-container-toolkit` (see [ComfyUI requirements](#requirements)), restart Docker                          |
+| `401` from LiteLLM                                                  | `ANTHROPIC_AUTH_TOKEN` does not match `LITELLM_MASTER_KEY`, or `OPENAI_API_KEY` is wrong     | Use the same value for both on the client side (the profile does this); re-check the OpenAI key                                       |
+| clodex refuses every model request                                  | The ChatGPT sign-in expired (unused for 30+ days), or clodex is disabled in ChatGPT settings | Re-run `clodex providers auth chatgpt` inside the container; re-enable clodex at [chatgpt.com/settings](https://chatgpt.com/settings) |
+| Guard refuses to start in a profile (`[profile <name>]`)            | The proxy is down or does not tunnel to the guarded target                                   | Fix the proxy, or see the [guard table](#fail-closed-guard)                                                                           |
 
 ## Hardware check
 
@@ -457,25 +485,25 @@ Plugins pre-installed: [superpowers](https://github.com/anthropics/claude-code-s
 
 ## Configuration reference
 
-| Variable                                        | Required        | Description                                                       |
-| ----------------------------------------------- | --------------- | ----------------------------------------------------------------- |
-| `PROJECT_DIRS`                                  | Clone path only | Comma-separated host folders; each mounted as `/workspace/<name>` |
-| `CLAUDE_CODE_OAUTH_TOKEN`                       | Recommended     | OAuth token (`sk-ant-oat01-…`)                                    |
-| `ANTHROPIC_BASE_URL`                            | No              | Custom Anthropic-compatible endpoint (instead of the OAuth token) |
-| `ANTHROPIC_API_KEY` / `ANTHROPIC_AUTH_TOKEN`    | With base URL   | Credential for the custom endpoint (`X-Api-Key` / Bearer)         |
-| `ANTHROPIC_MODEL`, `ANTHROPIC_DEFAULT_*_MODEL`  | No              | Model names the custom endpoint understands                       |
-| `HTTP_PROXY` / `HTTPS_PROXY`                    | No              | Outbound proxy for Anthropic API                                  |
-| `NO_PROXY` / `no_proxy`                         | No              | Hosts that bypass the proxy                                       |
-| `CLAUDE_PROFILE`                                | No              | Provider profile (`ollama`, `openai`), same as `--profile`        |
-| `GH_TOKEN`                                      | No              | GitHub CLI + GitHub MCP                                           |
-| `CONTEXT7_API_KEY`                              | No              | Context7 MCP                                                      |
-| `JIRA_URL` / `JIRA_USERNAME` / `JIRA_API_TOKEN` | No              | Jira MCP                                                          |
-| `GRAFANA_URL` / `GRAFANA_SERVICE_ACCOUNT_TOKEN` | No              | Grafana MCP                                                       |
-| `OUTLINE_URL` / `OUTLINE_API_TOKEN`             | No              | Outline MCP                                                       |
+| Variable                                        | Required        | Description                                                          |
+| ----------------------------------------------- | --------------- | -------------------------------------------------------------------- |
+| `PROJECT_DIRS`                                  | Clone path only | Comma-separated host folders; each mounted as `/workspace/<name>`    |
+| `CLAUDE_CODE_OAUTH_TOKEN`                       | Recommended     | OAuth token (`sk-ant-oat01-…`)                                       |
+| `ANTHROPIC_BASE_URL`                            | No              | Custom Anthropic-compatible endpoint (instead of the OAuth token)    |
+| `ANTHROPIC_API_KEY` / `ANTHROPIC_AUTH_TOKEN`    | With base URL   | Credential for the custom endpoint (`X-Api-Key` / Bearer)            |
+| `ANTHROPIC_MODEL`, `ANTHROPIC_DEFAULT_*_MODEL`  | No              | Model names the custom endpoint understands                          |
+| `HTTP_PROXY` / `HTTPS_PROXY`                    | No              | Outbound proxy for Anthropic API                                     |
+| `NO_PROXY` / `no_proxy`                         | No              | Hosts that bypass the proxy                                          |
+| `CLAUDE_PROFILE`                                | No              | Provider profile (`ollama`, `openai`, `clodex`), same as `--profile` |
+| `GH_TOKEN`                                      | No              | GitHub CLI + GitHub MCP                                              |
+| `CONTEXT7_API_KEY`                              | No              | Context7 MCP                                                         |
+| `JIRA_URL` / `JIRA_USERNAME` / `JIRA_API_TOKEN` | No              | Jira MCP                                                             |
+| `GRAFANA_URL` / `GRAFANA_SERVICE_ACCOUNT_TOKEN` | No              | Grafana MCP                                                          |
+| `OUTLINE_URL` / `OUTLINE_API_TOKEN`             | No              | Outline MCP                                                          |
 
 See [`.env.example`](../.env.example) for the full template.
 
-Port reference for optional services (ComfyUI, Ollama, LiteLLM): [`PORTS.md`](../PORTS.md).
+Port reference for optional services (ComfyUI, Ollama, LiteLLM, clodex): [`PORTS.md`](../PORTS.md).
 
 ---
 
@@ -502,7 +530,7 @@ The guard looks at the endpoint the session will use (`ANTHROPIC_BASE_URL`, whic
 | Default: no `ANTHROPIC_BASE_URL`, or Anthropic's own, and a proxy configured                                                                      | Yes           | `api.anthropic.com`                                                |
 | Default and no proxy variables (direct mode)                                                                                                      | No            | —                                                                  |
 | Local endpoint (`localhost`, `127.x`, `::1`, or a host/IP covered by `NO_PROXY`, including CIDR such as `100.64.0.0/10`), no `PROXY_GUARD_TARGET` | No            | — (nothing leaves the machine; `ollama` profile)                   |
-| Local endpoint plus an explicit `PROXY_GUARD_TARGET` (the `openai` profile sets `api.openai.com`)                                                 | Yes           | `PROXY_GUARD_TARGET`; the proxy is also watched during the session |
+| Local endpoint plus an explicit `PROXY_GUARD_TARGET` (the `openai` and `clodex` profiles set `api.openai.com`)                                    | Yes           | `PROXY_GUARD_TARGET`; the proxy is also watched during the session |
 | External endpoint host (a custom endpoint outside `NO_PROXY`)                                                                                     | Yes           | the endpoint's host                                                |
 
 Error messages carry a `[profile <name>]` marker when a profile is active. `PROXY_GUARD=off` in `.env` disables the guard in every case.

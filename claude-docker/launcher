@@ -6,9 +6,11 @@
 #   launcher --build    — local docker compose build (test changes, no push)
 #   launcher --pull     — pull latest image from Docker Hub, then start
 #   launcher --comfyui  — start ComfyUI Docker service before session, stop it on exit
-#   launcher --profile <ollama|openai> — provider profile (or env CLAUDE_PROFILE): overlays .env.<name>.local on .env
-#                         (create it with `cp .env.<name> .env.<name>.local`) and auto-starts the profile's service
-#                         (ollama -> Ollama on :11434, pulls $OLLAMA_MODEL if missing; openai -> LiteLLM on :4000)
+#   launcher --profile <ollama|openai|clodex> — provider profile (or env CLAUDE_PROFILE): overlays
+#                         .env.<name>.local on .env (create it with `cp .env.<name> .env.<name>.local`) and
+#                         auto-starts the profile's service when it has one (ollama -> Ollama on :11434, pulls
+#                         $OLLAMA_MODEL if missing; openai -> LiteLLM on :4000; clodex -> none, its gateway
+#                         runs inside the session container, started by the container menu)
 #   launcher --hw [args] — hardware check + model recommendations (runs hw-check.sh next to this file), then exit
 #   launcher --no-playwright — don't start the host-side Playwright MCP server (needs node + Chrome on the host)
 #   launcher --install [--force] — add launcher to PATH (auto claude, or pick name if claude exists); --force re-runs install
@@ -44,7 +46,7 @@ LAUNCHER="$SELF"
 [ -x "$INSTALL_DIR/launcher" ] && LAUNCHER="$INSTALL_DIR/launcher"
 
 # Keep in sync with version in package.json
-LAUNCHER_VERSION="1.8.1"
+LAUNCHER_VERSION="1.8.2"
 
 if [ "${1:-}" = "-v" ] || [ "${1:-}" = "--version" ]; then
   echo "claude-docker $LAUNCHER_VERSION"
@@ -165,7 +167,7 @@ force_pull=0
 force_build=0
 start_comfyui=0
 start_playwright=1
-profile="${CLAUDE_PROFILE:-}"                 # --profile <name> / env CLAUDE_PROFILE: provider profile (ollama|openai)
+profile="${CLAUDE_PROFILE:-}"                 # --profile <name> / env CLAUDE_PROFILE: provider profile (ollama|openai|clodex)
 want_gpu=0                                    # --gpu: pass the NVIDIA GPU into the session container
 want_audio=0                                  # --audio: forward the host PulseAudio/PipeWire socket
 passthrough_args=()                           # claude args forwarded into the container (claude auth status, login, …)
@@ -185,7 +187,7 @@ while [ "$_i" -lt "${#_args[@]}" ]; do
     --profile)
       _i=$((_i + 1))
       if [ "$_i" -ge "${#_args[@]}" ]; then
-        echo "launcher: --profile needs a name (ollama|openai)" >&2
+        echo "launcher: --profile needs a name (ollama|openai|clodex)" >&2
         exit 1
       fi
       profile="${_args[$_i]}" ;;
@@ -198,7 +200,7 @@ unset _args _i
 
 # --- Provider profile: validate, require its overlay file, point compose at it ---
 # Known profiles; the matching templates (.env.<name>) are committed, the user's copy is .env.<name>.local (gitignored).
-KNOWN_PROFILES="ollama openai"
+KNOWN_PROFILES="ollama openai clodex"
 profile_service=""        # compose service started for the profile (ollama | ollama-gpu | litellm); empty = none
 profile_svc_key=""        # ref-count key / port owner (ollama | litellm)
 profile_run_opts=()       # extra docker compose run flags (CLAUDE_PROFILE for the proxy guard)
@@ -219,6 +221,10 @@ if [ -n "$profile" ]; then
   case "$profile" in
     ollama) profile_svc_key=ollama ;;
     openai) profile_svc_key=litellm ;;
+    # clodex: no compose service — the clodex gateway runs inside the session container (started by
+    # /usr/local/bin/clodex-start from the container menu); profile_service stays empty, but the overlay
+    # file and CLAUDE_PROFILE export above still apply
+    clodex) ;;
   esac
 else
   # Default scenario: nothing to overlay (a stray exported value must not change behaviour)
@@ -392,7 +398,10 @@ if [ "$start_comfyui" -eq 1 ] && [ ${#passthrough_args[@]} -eq 0 ]; then
   fi
 fi
 
-# Profile services: `--profile ollama` -> Ollama (11434), `--profile openai` -> LiteLLM router (4000).
+# Profile services:
+#  `--profile ollama` -> Ollama (11434)
+#  `--profile openai` -> LiteLLM router (4000)
+#  `--profile clodex` has none — its gateway runs inside the session container
 # Same pattern as ComfyUI: ref-counted, skipped when the port already answers (e.g. host-installed Ollama).
 _http_ok() { curl -sf --noproxy '*' --max-time 3 "$1" >/dev/null 2>&1; }
 

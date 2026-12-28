@@ -87,6 +87,7 @@ case "$1" in
       # The user's own files (.env, .env.*.local) are never touched.
       install -o "$REAL_USER" -m 644 "$SHARE/.env.ollama"       "$INSTALL_DIR/.env.ollama"
       install -o "$REAL_USER" -m 644 "$SHARE/.env.openai"       "$INSTALL_DIR/.env.openai"
+      install -o "$REAL_USER" -m 644 "$SHARE/.env.clodex"       "$INSTALL_DIR/.env.clodex"
       install -o "$REAL_USER" -m 644 "$SHARE/litellm/config.yaml" "$INSTALL_DIR/litellm/config.yaml"
       install -o "$REAL_USER" -m 755 "$SHARE/hw-check.sh"        "$INSTALL_DIR/hw-check.sh"
       if [ ! -f "$INSTALL_DIR/comfyui/user/default/workflows/default.json" ]; then
@@ -123,6 +124,7 @@ Next step — edit $INSTALL_DIR/.env:
 Other providers use profiles instead of the token (copy a template, fill it in, then start with --profile):
   • local Ollama models:  cp $INSTALL_DIR/.env.ollama $INSTALL_DIR/.env.ollama.local   →  launcher --profile ollama
   • OpenAI via LiteLLM:   cp $INSTALL_DIR/.env.openai $INSTALL_DIR/.env.openai.local   →  launcher --profile openai
+  • OpenAI via clodex:    cp $INSTALL_DIR/.env.clodex $INSTALL_DIR/.env.clodex.local   →  launcher --profile clodex
   • not sure which local model fits your PC?  launcher --hw   (RAM / CPU / GPU check with model recommendations)
 
 Then run: ${chosen_cmd:-$LAUNCHER}

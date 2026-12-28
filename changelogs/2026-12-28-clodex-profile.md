@@ -1,0 +1,24 @@
+# Changelog — clodex provider profile: OpenAI models in Claude Code
+
+## [1.8.2] - 2026-12-28
+
+### Added
+
+- New provider profile `clodex` — OpenAI models (ChatGPT plan via OpenAI's official "Sign in with ChatGPT" flow, or an OpenAI API key) as first-class choices in Claude Code's `/model` menu, through [clodex](https://github.com/bman654/clodex). Sessions stay Claude-Code-native: the fzf session menu, resume and the statusline work unchanged.
+  - `claude-docker/scripts/claude/clodex.sh` → `/usr/local/bin/clodex-start` — sourced by the container menu when `CLAUDE_PROFILE=clodex`. Runtime npm fallback install (pinned `@bman654/clodex@2.25.3`, same as the image bake), first-run detection mirroring clodex's `needsFirstRunSetup` (zero providers, or providers without favorite models — both make the real gateway refuse to start), background start of `clodex server --endpoint --quick --providers favorites` with logs in `~/.clodex/server.log`, readiness wait on clodex's own `GET /health` (30 s, `--noproxy '*'`, early bail if the process dies, reuse of a healthy gateway from another live session, squatter detection on the fixed port), then hardcoded `ANTHROPIC_BASE_URL=http://127.0.0.1:17645/anthropic` + dummy `ANTHROPIC_API_KEY` and `unset` of the Claude plan tokens so they never reach the gateway. Every failure path is non-fatal and leaves the menu usable.
+  - `claude-docker/scripts/claude/clodex-credential-helper.sh` → `/usr/local/bin/clodex-credential-helper` — file-backed credential store implementing clodex's helper protocol exactly (`get|set|delete <service> <account>`, byte-exact `get`, atomic `set`, exit `2` = not found): the container has no OS keyring, credentials sit as 0600 files under `~/.clodex/credentials` (dir 0700) on the user's own disk.
+  - `claude-docker/scripts/claude/menu.sh` — 9-line hook: sources `clodex-start` before the menu when the profile is active, so every menu path (claude, bash) inherits the env.
+  - `claude-docker/Dockerfile` — clodex installed into the image (same RUN as jimp, pinned 2.25.3 = latest published, engines node≥22 vs Node 24 in the image) and the two new scripts copied with the usual naming pattern.
+  - `claude-docker/launcher` — `clodex` added to `KNOWN_PROFILES`. Unlike `ollama`/`openai` it starts no compose service: the gateway runs inside the session container on `127.0.0.1:17645` and dies with it; the overlay `.env.clodex.local` handling (required file, `CLAUDE_PROFILE_ENV_FILE`, `CLAUDE_PROFILE` export) is fully reused.
+  - `.env.clodex` — committed profile template: clears `CLAUDE_CODE_OAUTH_TOKEN` / `ANTHROPIC_API_KEY` / `ANTHROPIC_AUTH_TOKEN` (Claude plan credentials must never be sent to the non-Anthropic gateway), model variables as commented examples in clodex id format (`clodex:chatgpt:<model>` — pin any model your account can access, e.g. a newer `gpt-6.3`, after `clodex models --list`), and `PROXY_GUARD_TARGET=api.openai.com` because a loopback base URL would otherwise deactivate the fail-closed proxy guard by its own design. The base URL and the dummy key are intentionally NOT env-configurable — they are hardcoded in the container and never change.
+  - Packaging mirrors in `scripts/install.sh`, `scripts/deb/postinst` (template download/install + the `cp` hint line) and `scripts/deb/build-deb.sh` (without it the .deb would fail installing the new template); `.github/workflows/deb-release.yml` rebuilds on `.env.clodex` changes.
+  - Docs: `PORTS.md` (port 17645, loopback-only, no host service), a full clodex section in `claude-docker/README.md` (quick start: auth chatgpt with the browser on the host thanks to host networking, favorites via `clodex models`, custom models, state at `~/claude-docker/home/.clodex` with the hard-links caveat, proxy interplay) and a troubleshooting row for the expired/disabled ChatGPT sign-in.
+
+### Notes
+
+- First run needs interactive setup inside the container (`clodex providers auth chatgpt`, then `clodex models`); `clodex-start` detects both missing steps, prints exact instructions and a banner hint instead of starting a doomed gateway.
+- clodex state and credentials persist on the host at `~/claude-docker/home/.clodex` via the existing `${CLAUDE_HOME}:/home/node` bind mount; no new volumes. The filesystem must support hard links (ext4 is fine; some network mounts break clodex).
+- clodex honors `HTTP(S)_PROXY` from the base `.env` for all its upstream OpenAI traffic; `NO_PROXY` keeps `127.0.0.1` so the Claude Code → gateway hop stays direct. The in-session guard watches `api.openai.com` through the proxy.
+- ChatGPT-plan tokens renew automatically; the sign-in stays valid with usage at least once every 30 days (see the troubleshooting row).
+
+Nothing changes for existing profiles: `ollama` and `openai` behave exactly as before (verified by re-running the launcher profile block against fixtures).

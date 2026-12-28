@@ -125,6 +125,7 @@ download .env.example "$INSTALL_DIR/.env.example" 644
 # The user's own files (.env, .env.*.local) are never touched.
 download .env.ollama "$INSTALL_DIR/.env.ollama" 644
 download .env.openai "$INSTALL_DIR/.env.openai" 644
+download .env.clodex "$INSTALL_DIR/.env.clodex" 644
 download litellm/config.yaml "$INSTALL_DIR/litellm/config.yaml" 644
 download claude-docker/hw-check.sh "$INSTALL_DIR/hw-check.sh" 755
 
@@ -168,6 +169,7 @@ Next step — edit $INSTALL_DIR/.env:
 Other providers use profiles instead of the token (copy a template, fill it in, then start with --profile):
   • local Ollama models:  cp $INSTALL_DIR/.env.ollama $INSTALL_DIR/.env.ollama.local   →  launcher --profile ollama
   • OpenAI via LiteLLM:   cp $INSTALL_DIR/.env.openai $INSTALL_DIR/.env.openai.local   →  launcher --profile openai
+  • OpenAI via clodex:    cp $INSTALL_DIR/.env.clodex $INSTALL_DIR/.env.clodex.local   →  launcher --profile clodex
   • not sure which local model fits your PC?  launcher --hw   (RAM / CPU / GPU check with model recommendations)
 
 Then run: ${chosen_cmd:-$LAUNCHER}
