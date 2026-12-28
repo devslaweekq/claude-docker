@@ -395,15 +395,14 @@ Ollama documents the Anthropic-compatible API and this Claude Code setup at [doc
    ```bash
    ./claude-docker/launcher --profile clodex
    ```
-3. First run, inside the container session: run `clodex providers auth chatgpt` — the browser opens on the host (the container uses host networking, so ChatGPT's redirect to `127.0.0.1` lands on it) and asks you to approve **clodex** as a connected app. To use an OpenAI API key instead, run `clodex providers add`.
-4. Run `clodex models` to save favorite models and short aliases — favorites drive the `/model` switch menu — then restart the session.
-5. Custom models: set the standard model variables in `.env.clodex.local` to clodex model ids:
+3. First start is automatic: with no provider configured yet, the container menu runs the setup itself — `clodex providers auth chatgpt` (the browser opens on the host: the container uses host networking, so ChatGPT's redirect to `127.0.0.1` lands on it; you approve **clodex** as a connected app), then `clodex models` to save favorite models and short aliases (favorites drive the `/model` switch menu), then the gateway starts. To use an OpenAI API key instead, or to redo a step, pick "bash in container" and run the same commands (`clodex providers add` for a key).
+4. Custom models: set the standard model variables in `.env.clodex.local` to clodex model ids:
    ```env
    ANTHROPIC_MODEL=clodex:chatgpt:gpt-6.2-sol
    ```
    Ids follow the `clodex:<provider>:<model>` format; run `clodex models --list` inside the container to see the real ids your account can access and pin any model it can serve (for example a newer `gpt-6.3`). The values in `.env.clodex` are examples only.
-6. State: clodex keeps its config, favorites and logs in `~/.clodex` inside the container, which is `~/claude-docker/home/.clodex` on the host. The filesystem there must support hard links (ext4 is fine; network mounts that reject them can break clodex).
-7. Proxy: clodex honors `HTTP(S)_PROXY` from the base `.env` for its upstream OpenAI traffic (sign-in, model lists, API calls); `NO_PROXY` must keep `127.0.0.1` (the default `.env` already has it) so the Claude Code → gateway hop bypasses the corporate proxy. The template sets `PROXY_GUARD_TARGET=api.openai.com` so the [fail-closed guard](#fail-closed-guard) stays active despite the loopback base URL.
+5. State: clodex keeps its config, favorites and logs in `~/.clodex` inside the container, which is `~/claude-docker/home/.clodex` on the host. The filesystem there must support hard links (ext4 is fine; network mounts that reject them can break clodex).
+6. Proxy: clodex honors `HTTP(S)_PROXY` from the base `.env` for its upstream OpenAI traffic (sign-in, model lists, API calls); `NO_PROXY` must keep `127.0.0.1` (the default `.env` already has it) so the Claude Code → gateway hop bypasses the corporate proxy. The template sets `PROXY_GUARD_TARGET=api.openai.com` so the [fail-closed guard](#fail-closed-guard) stays active despite the loopback base URL.
 
 A note on credentials: the template clears `CLAUDE_CODE_OAUTH_TOKEN`, `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN`, so Claude plan credentials are never sent to the clodex gateway. Your Anthropic plan keeps working only in clodex's proxy bridge mode, which this profile does not use — it runs the endpoint-mode gateway, where no Anthropic account is involved. Sessions created under the profile still resume fine afterwards: session data lives locally, independently of which endpoint served the turns.
 

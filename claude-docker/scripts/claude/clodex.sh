@@ -18,6 +18,15 @@ _clodex_gateway_health() {
     http://127.0.0.1:17645/health 2>/dev/null
 }
 
+# Count providers / favorites the way clodex's needsFirstRunSetup does; 0 on any read failure.
+_clodex_count() {  # $1=file, $2=jq filter
+  if [ -f "$1" ] && [ -s "$1" ]; then
+    jq "$2" "$1" 2>/dev/null || echo 0
+  else
+    echo 0
+  fi
+}
+
 clodex_start() {
   # --- clodex on PATH — runtime fallback install, same prefix scheme as ensure-claude-cli.sh
   # (users pull prebuilt images from Docker Hub that may predate the build-time clodex install).
@@ -40,17 +49,22 @@ clodex_start() {
 
   # --- first-run / setup detection, mirroring clodex's needsFirstRunSetup (src/first-run.ts):
   # a provider means a non-empty providers.json; favorites live in config.json. clodex itself
-  # refuses to start the gateway on either empty set, so check both instead of waiting it out.
-  local n_providers=0 n_favs=0
-  if [ -f "$clodex_dir/providers.json" ]; then
-    n_providers="$(jq '.providers | length' "$clodex_dir/providers.json" 2>/dev/null)" || n_providers=0
-  fi
-  if [ -f "$clodex_dir/config.json" ]; then
-    n_favs="$(jq '(.favoriteModels // []) | length' "$clodex_dir/config.json" 2>/dev/null)" || n_favs=0
-  fi
+  # refuses to start the gateway on either empty set, so run the missing setup step here —
+  # automatically when a TTY is present (the interactive menu always has one), otherwise print
+  # instructions and leave the menu usable.
+  local n_providers n_favs
+  n_providers=$(_clodex_count "$clodex_dir/providers.json" '.providers | length')
+  n_favs=$(_clodex_count "$clodex_dir/config.json" '(.favoriteModels // []) | length')
 
   if [ "$n_providers" -eq 0 ]; then
-    cat >&2 <<'EOF'
+    if [ -t 0 ]; then
+      echo "==> clodex: no OpenAI provider yet — running 'clodex providers auth chatgpt'" >&2
+      echo "    (Sign in with ChatGPT: the browser opens on the HOST — the container uses host networking)" >&2
+      clodex providers auth chatgpt || true
+      n_providers=$(_clodex_count "$clodex_dir/providers.json" '.providers | length')
+    fi
+    if [ "$n_providers" -eq 0 ]; then
+      cat >&2 <<'EOF'
   clodex: no OpenAI provider configured yet, so the gateway cannot start.
 
   Pick "bash in container" below and run:
@@ -59,15 +73,23 @@ clodex_start() {
       clodex models                   # pick and save your favorite models
   Then exit and start the launcher again.
 EOF
-    MENU_SUBTITLE="clodex: setup needed, see above"   # banner hint (menu box allows 31 chars)
-    return 0
+      MENU_SUBTITLE="clodex: setup needed, see above"   # banner hint (menu box allows 31 chars)
+      return 0
+    fi
   fi
 
   if [ "$n_favs" -eq 0 ]; then
-    echo "  clodex: a provider is configured but no favorite models are saved — the gateway would serve nothing." >&2
-    echo "  Pick 'bash in container' and run: clodex models   # then restart the launcher." >&2
-    MENU_SUBTITLE="clodex: setup needed, see above"
-    return 0
+    if [ -t 0 ]; then
+      echo "==> clodex: no favorite models yet — running 'clodex models' (save at least one) …" >&2
+      clodex models || true
+      n_favs=$(_clodex_count "$clodex_dir/config.json" '(.favoriteModels // []) | length')
+    fi
+    if [ "$n_favs" -eq 0 ]; then
+      echo "  clodex: a provider is configured but no favorite models are saved — the gateway would serve nothing." >&2
+      echo "  Pick 'bash in container' and run: clodex models   # then restart the launcher." >&2
+      MENU_SUBTITLE="clodex: setup needed, see above"
+      return 0
+    fi
   fi
 
   # --- start the gateway unless one is already listening on the fixed port
