@@ -395,7 +395,7 @@ Ollama documents the Anthropic-compatible API and this Claude Code setup at [doc
    ```bash
    ./claude-docker/launcher --profile clodex
    ```
-3. First start is automatic: with no provider configured yet, the container menu runs the setup itself — `clodex providers auth chatgpt` (the browser opens on the host: the container uses host networking, so ChatGPT's redirect to `127.0.0.1` lands on it; you approve **clodex** as a connected app), then `clodex models` to save favorite models and short aliases (favorites drive the `/model` switch menu), then the gateway starts. To use an OpenAI API key instead, or to redo a step, pick "bash in container" and run the same commands (`clodex providers add` for a key).
+3. First start is automatic: with no provider configured yet, the container menu runs the setup itself — `clodex providers auth chatgpt` (the browser opens on the host: the container uses host networking, so ChatGPT's redirect to `127.0.0.1` lands on it; you approve **clodex** as a connected app), then `clodex models` to save favorite models and short aliases (favorites drive the `/model` switch menu), then the gateway starts. If a step fails, you are left in a debug shell in the container to retry or inspect; `exit` returns to the menu. To use an OpenAI API key instead, or to redo a step, pick "bash in container" and run the same commands (`clodex providers add` for a key).
 4. Custom models: set the standard model variables in `.env.clodex.local` to clodex model ids:
    ```env
    ANTHROPIC_MODEL=clodex:chatgpt:gpt-6.2-sol

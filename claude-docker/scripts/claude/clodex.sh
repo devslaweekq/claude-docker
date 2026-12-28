@@ -27,6 +27,13 @@ _clodex_count() {  # $1=file, $2=jq filter
   fi
 }
 
+# Leave the user in an interactive shell inside the container to debug; 'exit' comes back here.
+_clodex_debug_shell() {
+  echo "==> Dropping into a debug shell (fix things, then type 'exit' to return) …" >&2
+  bash -i || true
+  echo "==> Debug shell closed — re-checking clodex state …" >&2
+}
+
 clodex_start() {
   # --- clodex on PATH — runtime fallback install, same prefix scheme as ensure-claude-cli.sh
   # (users pull prebuilt images from Docker Hub that may predate the build-time clodex install).
@@ -54,7 +61,6 @@ clodex_start() {
   # instructions and leave the menu usable.
   local n_providers n_favs
   n_providers=$(_clodex_count "$clodex_dir/providers.json" '.providers | length')
-  n_favs=$(_clodex_count "$clodex_dir/config.json" '(.favoriteModels // []) | length')
 
   if [ "$n_providers" -eq 0 ]; then
     if [ -t 0 ]; then
@@ -64,20 +70,29 @@ clodex_start() {
       n_providers=$(_clodex_count "$clodex_dir/providers.json" '.providers | length')
     fi
     if [ "$n_providers" -eq 0 ]; then
-      cat >&2 <<'EOF'
+      if [ -t 0 ]; then
+        cat >&2 <<'EOF'
   clodex: no OpenAI provider configured yet, so the gateway cannot start.
 
-  Pick "bash in container" below and run:
-      clodex providers auth chatgpt   # sign in with your ChatGPT plan (browser opens on the
-                                      # HOST — the container uses host networking)
-      clodex models                   # pick and save your favorite models
-  Then exit and start the launcher again.
+  In the shell below you can retry / debug:
+      clodex providers auth chatgpt                      # retry (browser opens on the HOST)
+      clodex providers auth chatgpt --new-registration   # remedy for repeated sign-in failures
+      ss -ltnp | grep 1455                               # who else holds the callback port
 EOF
-      MENU_SUBTITLE="clodex: setup needed, see above"   # banner hint (menu box allows 31 chars)
-      return 0
+        _clodex_debug_shell
+        n_providers=$(_clodex_count "$clodex_dir/providers.json" '.providers | length')
+      else
+        echo "  clodex: no OpenAI provider configured yet — pick 'bash in container' and run 'clodex providers auth chatgpt' (browser opens on the HOST), then 'clodex models'." >&2
+      fi
+      if [ "$n_providers" -eq 0 ]; then
+        [ -t 0 ] && echo "  Still no provider — pick 'bash in container' from the menu to try again later." >&2
+        MENU_SUBTITLE="clodex: setup needed, see above "   # banner hint (menu box allows 31 chars)
+        return 0
+      fi
     fi
   fi
 
+  n_favs=$(_clodex_count "$clodex_dir/config.json" '(.favoriteModels // []) | length')
   if [ "$n_favs" -eq 0 ]; then
     if [ -t 0 ]; then
       echo "==> clodex: no favorite models yet — running 'clodex models' (save at least one) …" >&2
@@ -85,10 +100,18 @@ EOF
       n_favs=$(_clodex_count "$clodex_dir/config.json" '(.favoriteModels // []) | length')
     fi
     if [ "$n_favs" -eq 0 ]; then
-      echo "  clodex: a provider is configured but no favorite models are saved — the gateway would serve nothing." >&2
-      echo "  Pick 'bash in container' and run: clodex models   # then restart the launcher." >&2
-      MENU_SUBTITLE="clodex: setup needed, see above"
-      return 0
+      if [ -t 0 ]; then
+        echo "  clodex: a provider is configured but no favorite models are saved — the gateway would serve nothing." >&2
+        _clodex_debug_shell
+        n_favs=$(_clodex_count "$clodex_dir/config.json" '(.favoriteModels // []) | length')
+      else
+        echo "  clodex: a provider is configured but no favorite models are saved — pick 'bash in container' and run 'clodex models'." >&2
+      fi
+      if [ "$n_favs" -eq 0 ]; then
+        [ -t 0 ] && echo "  Still no favorites — pick 'bash in container' from the menu to try again later." >&2
+        MENU_SUBTITLE="clodex: setup needed, see above "
+        return 0
+      fi
     fi
   fi
 
@@ -128,8 +151,16 @@ EOF
       echo "  --- tail of $clodex_dir/server.log ---" >&2
       tail -n 20 "$clodex_dir/server.log" >&2 2>/dev/null || true
       echo "  --- end ---" >&2
-      echo "  Continuing without clodex: pick 'bash in container' to debug; Claude will use your normal login." >&2
-      return 0
+      if [ -t 0 ]; then
+        _clodex_debug_shell
+        code="$(_clodex_gateway_health)" || code=000
+      fi
+      if [ "$code" != "200" ]; then
+        echo "  Gateway still down — continuing without clodex: Claude will use your normal login." >&2
+        MENU_SUBTITLE="clodex: setup needed, see above "
+        return 0
+      fi
+      echo "  clodex gateway is healthy now — continuing." >&2
     fi
   fi
 
