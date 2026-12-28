@@ -52,7 +52,7 @@ print_header() {
   printf '   %s│ %s%s%s%*s│%s\n' "$O" "$B" "$MENU_TITLE" "$O" "$((w + 1 - ${#MENU_TITLE}))" '' "$R"
   printf '   %s│ %s%s%s%s%*s│%s\n' "$O" "$D" "$MENU_SUBTITLE" "$R" "$O" "$((w + 1 - ${#MENU_SUBTITLE}))" '' "$R"
   printf '   %s│ %st.me/slaweekq%s%*s│%s\n' "$O" "$D" "$R" "$((w - 12))" '' "$R"
-  printf '   %s╰%s╯%s\n\n' "$O" "$R"
+  printf '   %s╰%s╯%s\n\n' "$O" "$_dashes" "$R"
 }
 
 # Shown in the menu when /workspace has no project dirs (PROJECT_DIRS unset, or its parents have no subdirs).
